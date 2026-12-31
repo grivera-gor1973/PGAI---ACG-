@@ -1,0 +1,478 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>PGAI - ACG</title>
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "https://cdn.jsdelivr.net/npm/three@0.169.0/build/three.module.js"
+      }
+    }
+  </script>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    html, body, #escena {
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background: #1d262b;
+      font-family: system-ui, -apple-system, sans-serif;
+    }
+    #hud {
+      position: fixed;
+      top: 12px;
+      left: 12px;
+      z-index: 10;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      padding: 12px 14px;
+      border-radius: 12px;
+      background: rgba(18, 24, 22, 0.82);
+      color: #f4f1ea;
+      backdrop-filter: blur(6px);
+      max-width: calc(100vw - 24px);
+    }
+    .titulo {
+      font-size: 15px;
+      font-weight: 800;
+      letter-spacing: 0.06em;
+      color: #f2a900;
+    }
+    .hud-row, .hud-actions {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+      align-items: center;
+      font-size: 13px;
+    }
+    button {
+      padding: 7px 11px;
+      border: 0;
+      border-radius: 8px;
+      background: #d9822b;
+      color: #141414;
+      font-weight: 700;
+      cursor: pointer;
+    }
+    button:active { transform: scale(0.98); }
+  </style>
+</head>
+<body>
+  <div id="hud">
+    <div class="titulo">PGAI - ACG</div>
+    <div class="hud-row">
+      <span id="hud-nivel">Nivel 1</span>
+      <span id="hud-tiempo">75s</span>
+      <span id="hud-puntos">0 pts</span>
+    </div>
+    <div class="hud-row">
+      <span id="hud-bolsa">Bolsa: 0/5</span>
+      <span id="hud-estado">WASD / Flechas o clic para mover</span>
+    </div>
+    <div class="hud-actions">
+      <button id="btn-camara" type="button">Cambiar cámara</button>
+      <button id="btn-accion" type="button">Recoger / Depositar</button>
+      <button id="btn-reiniciar" type="button">Reiniciar nivel</button>
+    </div>
+  </div>
+  <canvas id="escena"></canvas>
+
+  <script type="module">
+    import * as THREE from 'three';
+
+    const PGAI_CONFIG = {
+      titulo: 'PGAI - ACG',
+      repoName: 'PGAI-ACG',
+      owner: 'grivera-gor1973',
+      baseUrl: 'https://grivera-gor1973.github.io/PGAI-ACG/',
+      assets: {
+        casona: './assets/casona-santa-rosa.jpg',
+        ninos: './assets/ninos-sendero.jpg',
+        estacion: './assets/estacion-reciclaje.jpg',
+        pea: './assets/pea-santa-rosa.jpg',
+      },
+    };
+
+    const canvas = document.getElementById('escena');
+    const hudNivel = document.getElementById('hud-nivel');
+    const hudTiempo = document.getElementById('hud-tiempo');
+    const hudPuntos = document.getElementById('hud-puntos');
+    const hudBolsa = document.getElementById('hud-bolsa');
+    const hudEstado = document.getElementById('hud-estado');
+
+    const btnCamara = document.getElementById('btn-camara');
+    const btnAccion = document.getElementById('btn-accion');
+    const btnReiniciar = document.getElementById('btn-reiniciar');
+
+    const scene = new THREE.Scene();
+    scene.background = new THREE.Color(0x9bc4d8);
+    scene.fog = new THREE.FogExp2(0xd8c8a8, 0.0085);
+
+    const camera = new THREE.PerspectiveCamera(55, window.innerWidth / window.innerHeight, 0.1, 350);
+    camera.position.set(22, 18, 34);
+
+    const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
+    renderer.setSize(window.innerWidth, window.innerHeight);
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+    renderer.shadowMap.enabled = true;
+    renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    renderer.outputColorSpace = THREE.SRGBColorSpace;
+    const maxAniso = renderer.capabilities.getMaxAnisotropy();
+
+    scene.add(new THREE.HemisphereLight(0xfff6e5, 0x6b5a42, 0.95));
+    const sunLight = new THREE.DirectionalLight(0xfff0d4, 1.8);
+    sunLight.position.set(35, 48, 28);
+    sunLight.castShadow = true;
+    sunLight.shadow.mapSize.set(1024, 1024);
+    scene.add(sunLight);
+
+    const suelo = new THREE.Mesh(
+      new THREE.PlaneGeometry(180, 180),
+      new THREE.MeshStandardMaterial({ color: 0x8b7656, roughness: 0.96 })
+    );
+    suelo.rotation.x = -Math.PI / 2;
+    suelo.receiveShadow = true;
+    scene.add(suelo);
+
+    const sendero = new THREE.Mesh(
+      new THREE.PlaneGeometry(6.5, 95),
+      new THREE.MeshStandardMaterial({ color: 0xb59a72, roughness: 0.98 })
+    );
+    sendero.rotation.x = -Math.PI / 2;
+    sendero.position.y = 0.03;
+    sendero.receiveShadow = true;
+    scene.add(sendero);
+
+    const texLoader = new THREE.TextureLoader();
+    function crearCartel(ruta, ancho, alto, pos, rotY = 0) {
+      const g = new THREE.Group();
+      const marco = new THREE.Mesh(
+        new THREE.BoxGeometry(ancho + 0.35, alto + 0.35, 0.25),
+        new THREE.MeshStandardMaterial({ color: 0x4a321f, roughness: 0.9 })
+      );
+      g.add(marco);
+
+      texLoader.load(
+        ruta,
+        (tex) => {
+          tex.colorSpace = THREE.SRGBColorSpace;
+          tex.anisotropy = maxAniso;
+          const plano = new THREE.Mesh(
+            new THREE.PlaneGeometry(ancho, alto),
+            new THREE.MeshStandardMaterial({ map: tex, roughness: 0.72 })
+          );
+          plano.position.z = 0.14;
+          g.add(plano);
+        },
+        undefined,
+        () => {
+          const fallback = new THREE.Mesh(
+            new THREE.PlaneGeometry(ancho, alto),
+            new THREE.MeshStandardMaterial({ color: 0x3b4d3b, roughness: 0.9 })
+          );
+          fallback.position.z = 0.14;
+          g.add(fallback);
+        }
+      );
+
+      g.position.set(...pos);
+      g.rotation.y = rotY;
+      scene.add(g);
+      return g;
+    }
+
+    crearCartel(PGAI_CONFIG.assets.casona, 9, 4.8, [-26, 5.2, -6], 0.35);
+    crearCartel(PGAI_CONFIG.assets.pea, 7.5, 4.2, [24, 3.8, -14], -0.45);
+    crearCartel(PGAI_CONFIG.assets.estacion, 6.8, 3.8, [12, 3.4, 14], -0.7);
+    crearCartel(PGAI_CONFIG.assets.ninos, 5.5, 3.1, [-10, 2.8, 18], 0.25);
+
+    const casonaBox = new THREE.Box3(
+      new THREE.Vector3(-40, 0, -18),
+      new THREE.Vector3(-14, 10, 6)
+    );
+
+    const estacionPos = new THREE.Vector3(10, 0, 11);
+    const estaciones = [
+      { tipo: 'plastico', color: 0x1d6fd6, x: -2.1 },
+      { tipo: 'organico', color: 0x2e8b3c, x: -0.7 },
+      { tipo: 'vidrio', color: 0xe0a800, x: 0.7 },
+      { tipo: 'ordinario', color: 0x4b4f54, x: 2.1 },
+    ];
+    const estacionGroup = new THREE.Group();
+    estaciones.forEach((e) => {
+      const cubo = new THREE.Mesh(
+        new THREE.BoxGeometry(1.1, 1.4, 1.1),
+        new THREE.MeshStandardMaterial({ color: e.color, roughness: 0.55 })
+      );
+      cubo.position.set(e.x, 0.7, 0);
+      cubo.castShadow = true;
+      cubo.receiveShadow = true;
+      estacionGroup.add(cubo);
+    });
+    estacionGroup.position.copy(estacionPos);
+    scene.add(estacionGroup);
+
+    function crearNino(colorCamisa, x, z) {
+      const g = new THREE.Group();
+      const torso = new THREE.Mesh(
+        new THREE.BoxGeometry(0.65, 0.78, 0.38),
+        new THREE.MeshStandardMaterial({ color: colorCamisa, roughness: 0.75 })
+      );
+      torso.position.y = 1.15;
+      torso.castShadow = true;
+
+      const cabeza = new THREE.Mesh(
+        new THREE.SphereGeometry(0.28, 12, 12),
+        new THREE.MeshStandardMaterial({ color: 0x9c6644, roughness: 0.8 })
+      );
+      cabeza.position.y = 1.82;
+      cabeza.castShadow = true;
+
+      const piernaIzq = new THREE.Mesh(
+        new THREE.BoxGeometry(0.22, 0.72, 0.24),
+        new THREE.MeshStandardMaterial({ color: 0x263238, roughness: 0.85 })
+      );
+      piernaIzq.position.set(-0.16, 0.36, 0);
+      const piernaDer = piernaIzq.clone();
+      piernaDer.position.x = 0.16;
+
+      g.add(torso, cabeza, piernaIzq, piernaDer);
+      g.position.set(x, 0, z);
+      g.userData = { piernaIzq, piernaDer, fase: 0, bolsa: [], capacidad: 5 };
+      scene.add(g);
+      return g;
+    }
+
+    const jugador = crearNino(0xf2a900, 0, 18);
+    const companeros = [
+      crearNino(0x38b000, -5, 8),
+      crearNino(0x0096c7, 5, 4),
+    ];
+
+    const TIPOS = ['organico', 'plastico', 'vidrio', 'ordinario'];
+    const COLOR_TIPO = { organico: 0x3b873e, plastico: 0x2274e0, vidrio: 0xe2b214, ordinario: 0x5c6066 };
+    const NIVELES = [
+      { residuos: 12, tiempo: 75 },
+      { residuos: 20, tiempo: 85 },
+      { residuos: 30, tiempo: 95 },
+    ];
+
+    let idxNivel = 0;
+    let tiempoRestante = NIVELES[0].tiempo;
+    let puntos = 0;
+    let camaraSeguimiento = true;
+    let residuos = [];
+
+    function colisionaCasona(x, z, margen = 1.2) {
+      return (
+        x >= casonaBox.min.x - margen &&
+        x <= casonaBox.max.x + margen &&
+        z >= casonaBox.min.z - margen &&
+        z <= casonaBox.max.z + margen
+      );
+    }
+
+    function limpiarResiduos() {
+      residuos.forEach((r) => scene.remove(r));
+      residuos = [];
+    }
+
+    function cargarNivel(i) {
+      idxNivel = i % NIVELES.length;
+      const cfg = NIVELES[idxNivel];
+      tiempoRestante = cfg.tiempo;
+      jugador.userData.bolsa = [];
+      jugador.position.set(0, 0, 18);
+      limpiarResiduos();
+
+      for (let k = 0; k < cfg.residuos; k++) {
+        const tipo = TIPOS[k % TIPOS.length];
+        const mesh = new THREE.Mesh(
+          new THREE.DodecahedronGeometry(0.34, 0),
+          new THREE.MeshStandardMaterial({ color: COLOR_TIPO[tipo], roughness: 0.45 })
+        );
+        let x, z;
+        do {
+          x = (Math.random() - 0.5) * 52;
+          z = (Math.random() - 0.5) * 52;
+        } while (colisionaCasona(x, z, 2.5));
+
+        mesh.position.set(x, 0.35, z);
+        mesh.castShadow = true;
+        mesh.userData = { tipo, recolectado: false };
+        scene.add(mesh);
+        residuos.push(mesh);
+      }
+    }
+
+    const teclas = new Set();
+    window.addEventListener('keydown', (e) => teclas.add(e.key.toLowerCase()));
+    window.addEventListener('keyup', (e) => teclas.delete(e.key.toLowerCase()));
+
+    const raycaster = new THREE.Raycaster();
+    const puntero = new THREE.Vector2();
+    let destinoClic = null;
+
+    canvas.addEventListener('pointerdown', (e) => {
+      if (e.target !== canvas) return;
+      const rect = canvas.getBoundingClientRect();
+      puntero.x = ((e.clientX - rect.left) / rect.width) * 2 - 1;
+      puntero.y = -((e.clientY - rect.top) / rect.height) * 2 + 1;
+      raycaster.setFromCamera(puntero, camera);
+      const hit = raycaster.intersectObject(suelo)[0];
+      if (hit) destinoClic = new THREE.Vector3(hit.point.x, 0, hit.point.z);
+    });
+
+    function ejecutarAccion() {
+      const ud = jugador.userData;
+      if (jugador.position.distanceTo(estacionPos) < 5.2 && ud.bolsa.length > 0) {
+        const count = ud.bolsa.splice(0, ud.bolsa.length).length;
+        puntos += count * 15;
+        hudEstado.textContent = `Depositaste ${count} residuos en ${PGAI_CONFIG.titulo}`;
+        return;
+      }
+      for (const r of residuos) {
+        if (!r.userData.recolectado && jugador.position.distanceTo(r.position) < 2.6) {
+          if (ud.bolsa.length >= ud.capacidad) {
+            hudEstado.textContent = 'Bolsa llena: ve a la estación';
+            return;
+          }
+          r.userData.recolectado = true;
+          r.visible = false;
+          ud.bolsa.push(r.userData.tipo);
+          puntos += 10;
+          hudEstado.textContent = `Recogiste ${r.userData.tipo}`;
+          return;
+        }
+      }
+    }
+
+    btnAccion?.addEventListener('click', ejecutarAccion);
+    btnCamara?.addEventListener('click', () => { camaraSeguimiento = !camaraSeguimiento; });
+    btnReiniciar?.addEventListener('click', () => cargarNivel(idxNivel));
+    window.addEventListener('keydown', (e) => {
+      if (e.key === ' ' || e.key.toLowerCase() === 'e') ejecutarAccion();
+    });
+
+    canvas.addEventListener('webglcontextlost', (e) => {
+      e.preventDefault();
+      hudEstado.textContent = 'Contexto pausado; recarga si no vuelve';
+    });
+
+    window.addEventListener('resize', () => {
+      camera.aspect = window.innerWidth / window.innerHeight;
+      camera.updateProjectionMatrix();
+      renderer.setSize(window.innerWidth, window.innerHeight);
+    });
+
+    const dirTemp = new THREE.Vector3();
+    const camTarget = new THREE.Vector3();
+    let lastTime = performance.now();
+
+    function actualizarJugador(dt) {
+      dirTemp.set(0, 0, 0);
+      if (teclas.has('w') || teclas.has('arrowup')) dirTemp.z -= 1;
+      if (teclas.has('s') || teclas.has('arrowdown')) dirTemp.z += 1;
+      if (teclas.has('a') || teclas.has('arrowleft')) dirTemp.x -= 1;
+      if (teclas.has('d') || teclas.has('arrowright')) dirTemp.x += 1;
+
+      if (dirTemp.lengthSq() > 0) {
+        destinoClic = null;
+        dirTemp.normalize();
+      } else if (destinoClic) {
+        dirTemp.subVectors(destinoClic, jugador.position);
+        dirTemp.y = 0;
+        if (dirTemp.length() < 0.6) destinoClic = null;
+        else dirTemp.normalize();
+      }
+
+      if (dirTemp.lengthSq() > 0) {
+        const nextX = jugador.position.x + dirTemp.x * 8.5 * dt;
+        const nextZ = jugador.position.z + dirTemp.z * 8.5 * dt;
+        if (!colisionaCasona(nextX, nextZ)) {
+          jugador.position.x = nextX;
+          jugador.position.z = nextZ;
+        }
+        jugador.rotation.y = Math.atan2(dirTemp.x, dirTemp.z);
+        jugador.userData.fase += dt * 12;
+        const s = Math.sin(jugador.userData.fase) * 0.55;
+        jugador.userData.piernaIzq.rotation.x = s;
+        jugador.userData.piernaDer.rotation.x = -s;
+      }
+    }
+
+    function actualizarCompaneros(dt) {
+      for (const nino of companeros) {
+        let objetivo = null;
+        let mejor = Infinity;
+        for (const r of residuos) {
+          if (r.userData.recolectado) continue;
+          const d = nino.position.distanceToSquared(r.position);
+          if (d < mejor) { mejor = d; objetivo = r; }
+        }
+        if (!objetivo) continue;
+        dirTemp.subVectors(objetivo.position, nino.position);
+        dirTemp.y = 0;
+        if (dirTemp.length() < 1.1) {
+          objetivo.userData.recolectado = true;
+          objetivo.visible = false;
+          puntos += 10;
+        } else {
+          dirTemp.normalize();
+          const nextX = nino.position.x + dirTemp.x * 4.4 * dt;
+          const nextZ = nino.position.z + dirTemp.z * 4.4 * dt;
+          if (!colisionaCasona(nextX, nextZ)) {
+            nino.position.x = nextX;
+            nino.position.z = nextZ;
+          } else {
+            nino.position.x += -dirTemp.z * 4.4 * dt;
+            nino.position.z += dirTemp.x * 4.4 * dt;
+          }
+          nino.rotation.y = Math.atan2(dirTemp.x, dirTemp.z);
+          nino.userData.fase += dt * 10;
+          const s = Math.sin(nino.userData.fase) * 0.5;
+          nino.userData.piernaIzq.rotation.x = s;
+          nino.userData.piernaDer.rotation.x = -s;
+        }
+      }
+    }
+
+    function animate(now) {
+      requestAnimationFrame(animate);
+      const dt = Math.min((now - lastTime) / 1000, 0.05);
+      lastTime = now;
+
+      tiempoRestante = Math.max(0, tiempoRestante - dt);
+      actualizarJugador(dt);
+      actualizarCompaneros(dt);
+
+      const restantes = residuos.filter((r) => !r.userData.recolectado).length;
+      if (restantes === 0 && residuos.length > 0) cargarNivel(idxNivel + 1);
+      else if (tiempoRestante === 0) cargarNivel(idxNivel);
+
+      if (camaraSeguimiento) {
+        camTarget.set(jugador.position.x + 14, 13, jugador.position.z + 18);
+        camera.position.lerp(camTarget, 0.08);
+        camera.lookAt(jugador.position.x, 1.5, jugador.position.z);
+      } else {
+        camTarget.set(24, 24, 34);
+        camera.position.lerp(camTarget, 0.06);
+        camera.lookAt(0, 1, 0);
+      }
+
+      hudNivel.textContent = `Nivel ${idxNivel + 1}`;
+      hudTiempo.textContent = `${Math.ceil(tiempoRestante)}s`;
+      hudPuntos.textContent = `${puntos} pts`;
+      hudBolsa.textContent = `Bolsa: ${jugador.userData.bolsa.length}/${jugador.userData.capacidad}`;
+
+      renderer.render(scene, camera);
+    }
+
+    cargarNivel(0);
+    requestAnimationFrame(animate);
+  </script>
+</body>
+</html>
