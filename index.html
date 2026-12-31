@@ -1,0 +1,574 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>PGAI - ACG · Bosque Seco Santa Rosa</title>
+  <style>
+    :root {
+      --bg: #cbb796;
+      --panel: rgba(20, 26, 20, 0.86);
+      --panel-border: rgba(255, 248, 232, 0.18);
+      --text: #f7f3e8;
+      --muted: #d5ceb9;
+      --accent: #e08a2d;
+      --accent-2: #4f8a5b;
+    }
+    * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background: var(--bg);
+      font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      color: var(--text);
+      touch-action: none;
+    }
+    #escena {
+      position: fixed;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      display: block;
+    }
+    #hud {
+      position: fixed;
+      top: env(safe-area-inset-top, 10px);
+      left: 10px;
+      right: 10px;
+      z-index: 10;
+      background: var(--panel);
+      border: 1px solid var(--panel-border);
+      border-radius: 16px;
+      padding: 11px 13px;
+      backdrop-filter: blur(10px);
+      box-shadow: 0 10px 28px rgba(0, 0, 0, 0.25);
+      transition: transform 0.2s ease, opacity 0.2s ease;
+    }
+    body.hud-oculto #hud {
+      transform: translateY(-130%);
+      opacity: 0;
+      pointer-events: none;
+    }
+    .hud-top {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      margin-bottom: 6px;
+    }
+    .titulo { font-weight: 800; font-size: 15px; letter-spacing: 0.4px; }
+    .pill {
+      background: rgba(255, 255, 255, 0.14);
+      padding: 4px 10px;
+      border-radius: 999px;
+      font-size: 12px;
+      font-weight: 700;
+    }
+    .stats {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+      margin-bottom: 7px;
+      font-size: 12px;
+    }
+    .stat {
+      background: rgba(255, 255, 255, 0.1);
+      padding: 3px 9px;
+      border-radius: 999px;
+      color: var(--muted);
+    }
+    .mision {
+      margin: 0 0 8px;
+      font-size: 12.5px;
+      line-height: 1.32;
+      color: var(--text);
+    }
+    .acciones { display: flex; flex-wrap: wrap; gap: 7px; }
+    button.btn {
+      appearance: none;
+      border: 0;
+      border-radius: 10px;
+      padding: 8px 11px;
+      font-size: 12.5px;
+      font-weight: 700;
+      color: #fff;
+      background: #2f3a31;
+      cursor: pointer;
+    }
+    button.btn.primario { background: var(--accent); color: #191209; }
+    button.btn.verde { background: var(--accent-2); }
+    #btn-hud-toggle {
+      position: fixed;
+      top: calc(env(safe-area-inset-top, 10px) + 12px);
+      right: 14px;
+      z-index: 12;
+      border: 1px solid rgba(255, 255, 255, 0.25);
+      border-radius: 999px;
+      padding: 6px 11px;
+      background: rgba(20, 26, 20, 0.78);
+      color: #fff;
+      font-size: 11px;
+      font-weight: 700;
+      display: none;
+    }
+    body.hud-oculto #btn-hud-toggle { display: block; }
+    #pad {
+      position: fixed;
+      right: 16px;
+      bottom: calc(env(safe-area-inset-bottom, 14px) + 14px);
+      z-index: 10;
+      display: grid;
+      grid-template-columns: repeat(3, 54px);
+      grid-template-rows: repeat(2, 54px);
+      gap: 8px;
+    }
+    .dir {
+      border: 1px solid rgba(255, 255, 255, 0.25);
+      border-radius: 14px;
+      background: rgba(20, 26, 20, 0.82);
+      color: #fff;
+      font-size: 18px;
+      font-weight: 700;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      user-select: none;
+    }
+    .dir:active { transform: scale(0.95); background: var(--accent); color: #111; }
+    #up { grid-column: 2; grid-row: 1; }
+    #left { grid-column: 1; grid-row: 2; }
+    #down { grid-column: 2; grid-row: 2; }
+    #right { grid-column: 3; grid-row: 2; }
+    #estado-assets {
+      position: fixed;
+      left: 10px;
+      bottom: calc(env(safe-area-inset-bottom, 14px) + 14px);
+      z-index: 10;
+      max-width: 56vw;
+      background: rgba(20, 26, 20, 0.78);
+      border: 1px solid rgba(255, 255, 255, 0.14);
+      border-radius: 12px;
+      padding: 7px 10px;
+      font-size: 11px;
+      line-height: 1.35;
+      color: var(--muted);
+    }
+  </style>
+</head>
+<body>
+  <canvas id="escena"></canvas>
+  <button id="btn-hud-toggle" type="button">Mostrar HUD</button>
+
+  <section id="hud">
+    <div class="hud-top">
+      <div class="titulo">PGAI - ACG</div>
+      <div class="pill" id="lbl-nivel">Nivel 1</div>
+    </div>
+    <div class="stats">
+      <div class="stat" id="lbl-tiempo">90s</div>
+      <div class="stat" id="lbl-pts">0 pts</div>
+      <div class="stat" id="lbl-bolsa">Bolsa: 0/6</div>
+      <div class="stat" id="lbl-residuos">Residuos: 12</div>
+    </div>
+    <p class="mision">
+      Recoge botellas, bolsas plásticas y latas; deposítalas en la estación de reciclaje.
+    </p>
+    <div class="acciones">
+      <button class="btn primario" id="btn-accion">Recoger / Depositar</button>
+      <button class="btn verde" id="btn-cam">Vista Libre / Brigada</button>
+      <button class="btn" id="btn-hud">Ocultar HUD</button>
+      <button class="btn" id="btn-reset">Reiniciar</button>
+    </div>
+  </section>
+
+  <div id="estado-assets">Cargando fotos del sendero...</div>
+
+  <div id="pad" aria-label="Controles de movimiento">
+    <button class="dir" id="up" data-dir="up">▲</button>
+    <button class="dir" id="left" data-dir="left">◀</button>
+    <button class="dir" id="down" data-dir="down">▼</button>
+    <button class="dir" id="right" data-dir="right">▶</button>
+  </div>
+
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "https://cdn.jsdelivr.net/npm/three@0.169.0/build/three.module.js",
+        "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.169.0/examples/jsm/"
+      }
+    }
+  </script>
+  <script type="module">
+    import * as THREE from 'three';
+    import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+
+    const ASSETS = {
+      casona: './casona-santa-rosa.jpg', // cámbialo al nombre exacto de la foto de La Casona en la raíz
+      ninos: './ninos-sendero.jpg',       // cámbialo al nombre exacto de la foto de los niños en la raíz
+      estacion: './estacion-reciclaje.jpg', // cámbialo al nombre exacto de la foto de la estación en la raíz
+      pea: './56EE5D00-1CF6-45C7-8FDC-36C63D31D2EA.jpeg',
+    };
+
+    const canvas = document.getElementById('escena');
+    const renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+    renderer.setSize(window.innerWidth, window.innerHeight);
+    renderer.shadowMap.enabled = true;
+
+    const scene = new THREE.Scene();
+    scene.background = new THREE.Color(0xb8ccd4);
+    scene.fog = new THREE.FogExp2(0xd5c4a1, 0.011);
+
+    const camera = new THREE.PerspectiveCamera(58, window.innerWidth / window.innerHeight, 0.2, 240);
+    camera.position.set(0, 7.2, 21);
+
+    const controls = new OrbitControls(camera, canvas);
+    controls.enableDamping = true;
+    controls.maxPolarAngle = Math.PI * 0.48;
+    controls.enabled = false;
+
+    scene.add(new THREE.HemisphereLight(0xfff7e6, 0x6f5a3c, 1.1));
+    const dirLight = new THREE.DirectionalLight(0xfff2d6, 1.35);
+    dirLight.position.set(18, 30, 16);
+    dirLight.castShadow = true;
+    scene.add(dirLight);
+
+    // Suelo de bosque seco con hojarasca y sendero
+    function crearTexturaSuelo() {
+      const c = document.createElement('canvas');
+      c.width = 512;
+      c.height = 512;
+      const ctx = c.getContext('2d');
+      ctx.fillStyle = '#9c8256';
+      ctx.fillRect(0, 0, 512, 512);
+      for (let i = 0; i < 3600; i++) {
+        ctx.fillStyle = i % 3 === 0 ? 'rgba(92,70,38,0.32)' : 'rgba(206,181,132,0.24)';
+        ctx.fillRect(Math.random() * 512, Math.random() * 512, 7, 3);
+      }
+      const tex = new THREE.CanvasTexture(c);
+      tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+      tex.repeat.set(20, 20);
+      return tex;
+    }
+
+    const suelo = new THREE.Mesh(
+      new THREE.PlaneGeometry(180, 180),
+      new THREE.MeshStandardMaterial({ map: crearTexturaSuelo(), roughness: 0.96 })
+    );
+    suelo.rotation.x = -Math.PI / 2;
+    suelo.receiveShadow = true;
+    scene.add(suelo);
+
+    const sendero = new THREE.Mesh(
+      new THREE.PlaneGeometry(7.2, 66),
+      new THREE.MeshStandardMaterial({ color: 0xc0a372, roughness: 0.92 })
+    );
+    sendero.rotation.x = -Math.PI / 2;
+    sendero.position.set(0, 0.03, 0);
+    scene.add(sendero);
+
+    // Árboles del bosque seco con ramificación básica
+    function crearArbol(x, z, escala = 1, seco = false) {
+      const g = new THREE.Group();
+      const matTronco = new THREE.MeshStandardMaterial({ color: 0x5c4733, roughness: 0.92 });
+      const tronco = new THREE.Mesh(new THREE.CylinderGeometry(0.24 * escala, 0.44 * escala, 3.6 * escala, 7), matTronco);
+      tronco.position.y = 1.8 * escala;
+      tronco.castShadow = true;
+      g.add(tronco);
+
+      const rama = new THREE.Mesh(new THREE.CylinderGeometry(0.11 * escala, 0.2 * escala, 1.8 * escala, 6), matTronco);
+      rama.position.set(0.55 * escala, 3.0 * escala, 0.1 * escala);
+      rama.rotation.z = -0.65;
+      g.add(rama);
+
+      const copa = new THREE.Mesh(
+        new THREE.DodecahedronGeometry(2.3 * escala, 1),
+        new THREE.MeshStandardMaterial({ color: seco ? 0x8b7540 : 0x586937, roughness: 0.9 })
+      );
+      copa.position.y = 4.1 * escala;
+      copa.scale.set(1.45, 0.55, 1.2);
+      copa.castShadow = true;
+      g.add(copa);
+
+      g.position.set(x, 0, z);
+      scene.add(g);
+    }
+
+    for (let i = 0; i < 36; i++) {
+      const ang = (i / 36) * Math.PI * 2;
+      const radio = 15 + (i % 3) * 8;
+      const x = Math.cos(ang) * radio;
+      const z = Math.sin(ang) * radio - 4;
+      if (Math.abs(x) < 5.5 && z > -24 && z < 24) continue;
+      crearArbol(x, z, 0.85 + (i % 4) * 0.18, i % 3 === 0);
+    }
+
+    // Paneles panorámicos orientados hacia el sendero (sin texto de error encima)
+    const estadoMap = { casona: 'FALTA', ninos: 'FALTA', estacion: 'FALTA', pea: 'FALTA' };
+    const elEstadoAssets = document.getElementById('estado-assets');
+    function actualizarEstadoAssets() {
+      elEstadoAssets.textContent =
+        `Fotos: Casona ${estadoMap.casona} · Niños ${estadoMap.ninos} · Estación ${estadoMap.estacion} · PEA ${estadoMap.pea}`;
+    }
+
+    function crearPanelPanoramico(titulo, assetKey, x, y, z, rotY = 0) {
+      const grupo = new THREE.Group();
+      const canvasPanel = document.createElement('canvas');
+      canvasPanel.width = 1024;
+      canvasPanel.height = 576;
+      const ctx = canvasPanel.getContext('2d');
+
+      function pintarPaisajeRespaldo() {
+        const grad = ctx.createLinearGradient(0, 0, 0, 576);
+        grad.addColorStop(0, '#7ea4b8');
+        grad.addColorStop(0.58, '#d8c398');
+        grad.addColorStop(1, '#7c623b');
+        ctx.fillStyle = grad;
+        ctx.fillRect(0, 0, 1024, 576);
+        ctx.fillStyle = 'rgba(20, 26, 20, 0.56)';
+        ctx.fillRect(28, 494, 540, 54);
+        ctx.fillStyle = '#f7f3e8';
+        ctx.font = '600 25px sans-serif';
+        ctx.fillText(titulo, 46, 529);
+      }
+
+      pintarPaisajeRespaldo();
+      const tex = new THREE.CanvasTexture(canvasPanel);
+      tex.colorSpace = THREE.SRGBColorSpace;
+
+      const posteIzq = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.18, 0.22, 6.4, 8),
+        new THREE.MeshStandardMaterial({ color: 0x4b3b2b })
+      );
+      posteIzq.position.set(-5.6, -0.4, -0.15);
+      grupo.add(posteIzq);
+
+      const posteDer = posteIzq.clone();
+      posteDer.position.x = 5.6;
+      grupo.add(posteDer);
+
+      const pantalla = new THREE.Mesh(
+        new THREE.PlaneGeometry(11.4, 6.2),
+        new THREE.MeshBasicMaterial({ map: tex, side: THREE.DoubleSide })
+      );
+      pantalla.position.set(0, 1.3, 0);
+      grupo.add(pantalla);
+
+      grupo.position.set(x, y, z);
+      grupo.rotation.y = rotY;
+      scene.add(grupo);
+
+      const img = new Image();
+      img.crossOrigin = 'anonymous';
+      img.onload = () => {
+        ctx.clearRect(0, 0, 1024, 576);
+        ctx.drawImage(img, 0, 0, 1024, 576);
+        tex.needsUpdate = true;
+        estadoMap[assetKey] = 'OK';
+        actualizarEstadoAssets();
+      };
+      img.onerror = () => {
+        pintarPaisajeRespaldo();
+        tex.needsUpdate = true;
+        estadoMap[assetKey] = 'FALTA';
+        actualizarEstadoAssets();
+      };
+      img.src = ASSETS[assetKey];
+    }
+
+    // Orientados mirando hacia el sendero para verse de frente al caminar
+    crearPanelPanoramico('Programa de Educación Ambiental · ACG', 'pea', -11.5, 3.6, 5.5, 0.68);
+    crearPanelPanoramico('Brigada Escolar en Sendero', 'ninos', 11.5, 3.6, -1.5, -0.68);
+    crearPanelPanoramico('La Casona Santa Rosa', 'casona', -10.5, 3.8, -17.5, 0.48);
+    crearPanelPanoramico('Estación de Reciclaje ACG', 'estacion', 10.5, 3.8, -17.5, -0.48);
+
+    // Estación de reciclaje
+    const estacion = new THREE.Mesh(
+      new THREE.BoxGeometry(4.2, 2.2, 2.2),
+      new THREE.MeshStandardMaterial({ color: 0x3b7a57, roughness: 0.65 })
+    );
+    estacion.position.set(4.6, 1.1, -12.5);
+    estacion.castShadow = true;
+    scene.add(estacion);
+
+    // Brigadistas
+    function crearPersonaje(camisaColor, sombreroColor) {
+      const g = new THREE.Group();
+      const sombra = new THREE.Mesh(
+        new THREE.CircleGeometry(0.95, 16),
+        new THREE.MeshBasicMaterial({ color: 0x2b2215, transparent: true, opacity: 0.35 })
+      );
+      sombra.rotation.x = -Math.PI / 2;
+      sombra.position.y = 0.04;
+      g.add(sombra);
+
+      const torso = new THREE.Mesh(
+        new THREE.BoxGeometry(1.05, 1.35, 0.68),
+        new THREE.MeshStandardMaterial({ color: camisaColor })
+      );
+      torso.position.y = 1.55;
+      torso.castShadow = true;
+      g.add(torso);
+
+      const cabeza = new THREE.Mesh(
+        new THREE.BoxGeometry(0.82, 0.82, 0.82),
+        new THREE.MeshStandardMaterial({ color: 0xd9a074 })
+      );
+      cabeza.position.y = 2.68;
+      g.add(cabeza);
+
+      const sombrero = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.75, 0.82, 0.24, 14),
+        new THREE.MeshStandardMaterial({ color: sombreroColor })
+      );
+      sombrero.position.y = 3.16;
+      g.add(sombrero);
+
+      const bolsa = new THREE.Mesh(
+        new THREE.ConeGeometry(0.5, 1.0, 8),
+        new THREE.MeshStandardMaterial({ color: 0xe6e4dc })
+      );
+      bolsa.position.set(0.72, 1.18, 0);
+      bolsa.rotation.z = Math.PI;
+      g.add(bolsa);
+
+      return g;
+    }
+
+    const jugador = crearPersonaje(0xf5f2e8, 0xd8b467);
+    jugador.position.set(0, 0, 11);
+    scene.add(jugador);
+
+    const companero = crearPersonaje(0x2f5d7c, 0x22333b);
+    companero.position.set(-3.4, 0, 4);
+    scene.add(companero);
+
+    // Residuos
+    const residuos = [];
+    const coloresResiduo = [0x3b9ae1, 0xe8e4d8, 0xd9534f];
+    for (let i = 0; i < 12; i++) {
+      const m = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.24, 0.24, 0.7, 8),
+        new THREE.MeshStandardMaterial({ color: coloresResiduo[i % coloresResiduo.length] })
+      );
+      m.position.set((Math.random() - 0.5) * 11, 0.35, -12 + Math.random() * 24);
+      m.castShadow = true;
+      scene.add(m);
+      residuos.push(m);
+    }
+
+    // Estado y controles
+    let puntos = 0;
+    let bolsa = 0;
+    const maxBolsa = 6;
+    let tiempo = 90;
+    let camLibre = false;
+    const dirState = { up: false, down: false, left: false, right: false };
+
+    const lblTiempo = document.getElementById('lbl-tiempo');
+    const lblPts = document.getElementById('lbl-pts');
+    const lblBolsa = document.getElementById('lbl-bolsa');
+    const lblResiduos = document.getElementById('lbl-residuos');
+
+    function actualizarHud() {
+      lblTiempo.textContent = `${Math.max(0, Math.ceil(tiempo))}s`;
+      lblPts.textContent = `${puntos} pts`;
+      lblBolsa.textContent = `Bolsa: ${bolsa}/${maxBolsa}`;
+      lblResiduos.textContent = `Residuos: ${residuos.length}`;
+    }
+
+    function accionRecogerDepositar() {
+      if (jugador.position.distanceTo(estacion.position) < 6.5 && bolsa > 0) {
+        puntos += bolsa * 25;
+        bolsa = 0;
+        actualizarHud();
+        return;
+      }
+      if (bolsa >= maxBolsa) return;
+      for (let i = residuos.length - 1; i >= 0; i--) {
+        if (jugador.position.distanceTo(residuos[i].position) < 3.5) {
+          scene.remove(residuos[i]);
+          residuos.splice(i, 1);
+          bolsa += 1;
+          puntos += 10;
+          actualizarHud();
+          break;
+        }
+      }
+    }
+
+    document.getElementById('btn-accion').addEventListener('click', accionRecogerDepositar);
+    document.getElementById('btn-cam').addEventListener('click', () => {
+      camLibre = !camLibre;
+      controls.enabled = camLibre;
+    });
+    document.getElementById('btn-hud').addEventListener('click', () => document.body.classList.add('hud-oculto'));
+    document.getElementById('btn-hud-toggle').addEventListener('click', () => document.body.classList.remove('hud-oculto'));
+    document.getElementById('btn-reset').addEventListener('click', () => location.reload());
+
+    for (const btn of document.querySelectorAll('.dir')) {
+      const d = btn.dataset.dir;
+      const set = (v) => (e) => { e.preventDefault(); dirState[d] = v; };
+      btn.addEventListener('pointerdown', set(true));
+      btn.addEventListener('pointerup', set(false));
+      btn.addEventListener('pointerleave', set(false));
+      btn.addEventListener('pointercancel', set(false));
+    }
+
+    const keys = {};
+    window.addEventListener('keydown', (e) => { keys[e.key.toLowerCase()] = true; });
+    window.addEventListener('keyup', (e) => { keys[e.key.toLowerCase()] = false; });
+
+    const targetCam = new THREE.Vector3();
+    let prev = performance.now();
+
+    function loop(now) {
+      const dt = Math.min((now - prev) / 1000, 0.05);
+      prev = now;
+
+      if (tiempo > 0 && residuos.length > 0) {
+        tiempo -= dt;
+        actualizarHud();
+      }
+
+      let mx = 0, mz = 0;
+      if (dirState.left || keys['arrowleft'] || keys['a']) mx -= 1;
+      if (dirState.right || keys['arrowright'] || keys['d']) mx += 1;
+      if (dirState.up || keys['arrowup'] || keys['w']) mz -= 1;
+      if (dirState.down || keys['arrowdown'] || keys['s']) mz += 1;
+
+      if (mx !== 0 || mz !== 0) {
+        const len = Math.hypot(mx, mz);
+        mx /= len; mz /= len;
+        jugador.position.x = THREE.MathUtils.clamp(jugador.position.x + mx * 7.5 * dt, -20, 20);
+        jugador.position.z = THREE.MathUtils.clamp(jugador.position.z + mz * 7.5 * dt, -22, 22);
+        jugador.rotation.y = Math.atan2(mx, mz);
+      }
+
+      if (!camLibre) {
+        targetCam.set(jugador.position.x * 0.45, 7.6, jugador.position.z + 12.5);
+        camera.position.lerp(targetCam, 0.08);
+        controls.target.lerp(new THREE.Vector3(jugador.position.x * 0.35, 3.3, jugador.position.z - 12), 0.12);
+      } else {
+        controls.update();
+      }
+
+      renderer.render(scene, camera);
+      requestAnimationFrame(loop);
+    }
+
+    actualizarEstadoAssets();
+    actualizarHud();
+    requestAnimationFrame(loop);
+
+    window.addEventListener('resize', () => {
+      camera.aspect = window.innerWidth / window.innerHeight;
+      camera.updateProjectionMatrix();
+      renderer.setSize(window.innerWidth, window.innerHeight);
+    });
+  </script>
+</body>
+</html>
