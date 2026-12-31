@@ -1,0 +1,639 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>PGAI - ACG · Bosque Seco Santa Rosa</title>
+  <style>
+    :root {
+      --bg: #cbb796;
+      --panel: rgba(20, 26, 20, 0.88);
+      --panel-border: rgba(255, 248, 232, 0.18);
+      --text: #f7f3e8;
+      --muted: #d5ceb9;
+      --accent: #e08a2d;
+      --accent-2: #4f8a5b;
+    }
+    * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background: var(--bg);
+      font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      color: var(--text);
+      touch-action: none;
+    }
+    #escena {
+      position: fixed;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      display: block;
+    }
+    #hud {
+      position: fixed;
+      top: env(safe-area-inset-top, 10px);
+      left: 10px;
+      right: 10px;
+      z-index: 10;
+      background: var(--panel);
+      border: 1px solid var(--panel-border);
+      border-radius: 16px;
+      padding: 11px 13px;
+      backdrop-filter: blur(10px);
+      box-shadow: 0 10px 28px rgba(0, 0, 0, 0.25);
+      transition: transform 0.2s ease, opacity 0.2s ease;
+    }
+    body.hud-oculto #hud {
+      transform: translateY(-130%);
+      opacity: 0;
+      pointer-events: none;
+    }
+    .hud-top {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      margin-bottom: 6px;
+    }
+    .titulo { font-weight: 800; font-size: 15px; letter-spacing: 0.4px; }
+    .pill {
+      background: rgba(255, 255, 255, 0.14);
+      padding: 4px 10px;
+      border-radius: 999px;
+      font-size: 12px;
+      font-weight: 700;
+    }
+    .stats {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+      margin-bottom: 7px;
+      font-size: 12px;
+    }
+    .stat {
+      background: rgba(255, 255, 255, 0.1);
+      padding: 3px 9px;
+      border-radius: 999px;
+      color: var(--muted);
+    }
+    .mision {
+      margin: 0 0 8px;
+      font-size: 12.5px;
+      line-height: 1.32;
+      color: var(--text);
+    }
+    .acciones { display: flex; flex-wrap: wrap; gap: 7px; }
+    button.btn {
+      appearance: none;
+      border: 0;
+      border-radius: 10px;
+      padding: 8px 11px;
+      font-size: 12.5px;
+      font-weight: 700;
+      color: #fff;
+      background: #2f3a31;
+      cursor: pointer;
+    }
+    button.btn.primario { background: var(--accent); color: #191209; }
+    button.btn.verde { background: var(--accent-2); }
+    #btn-hud-toggle {
+      position: fixed;
+      top: calc(env(safe-area-inset-top, 10px) + 12px);
+      right: 14px;
+      z-index: 12;
+      border: 1px solid rgba(255, 255, 255, 0.25);
+      border-radius: 999px;
+      padding: 6px 11px;
+      background: rgba(20, 26, 20, 0.82);
+      color: #fff;
+      font-size: 11px;
+      font-weight: 700;
+      display: none;
+    }
+    body.hud-oculto #btn-hud-toggle { display: block; }
+    #pad {
+      position: fixed;
+      right: 16px;
+      bottom: calc(env(safe-area-inset-bottom, 14px) + 14px);
+      z-index: 10;
+      display: grid;
+      grid-template-columns: repeat(3, 54px);
+      grid-template-rows: repeat(2, 54px);
+      gap: 8px;
+    }
+    .dir {
+      border: 1px solid rgba(255, 255, 255, 0.25);
+      border-radius: 14px;
+      background: rgba(20, 26, 20, 0.82);
+      color: #fff;
+      font-size: 18px;
+      font-weight: 700;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      user-select: none;
+    }
+    .dir:active { transform: scale(0.95); background: var(--accent); color: #111; }
+    #up { grid-column: 2; grid-row: 1; }
+    #left { grid-column: 1; grid-row: 2; }
+    #down { grid-column: 2; grid-row: 2; }
+    #right { grid-column: 3; grid-row: 2; }
+    #estado-assets {
+      position: fixed;
+      left: 10px;
+      bottom: calc(env(safe-area-inset-bottom, 14px) + 14px);
+      z-index: 10;
+      max-width: 56vw;
+      background: rgba(20, 26, 20, 0.82);
+      border: 1px solid rgba(255, 255, 255, 0.14);
+      border-radius: 12px;
+      padding: 7px 10px;
+      font-size: 11px;
+      line-height: 1.35;
+      color: var(--muted);
+    }
+    #modal-ficha {
+      position: fixed;
+      inset: 0;
+      z-index: 30;
+      background: rgba(12, 16, 13, 0.78);
+      display: none;
+      align-items: center;
+      justify-content: center;
+      padding: 18px;
+    }
+    #modal-ficha.abierto { display: flex; }
+    .ficha-card {
+      width: 100%;
+      max-width: 520px;
+      background: #18201a;
+      border: 1px solid rgba(255, 248, 232, 0.22);
+      border-radius: 18px;
+      overflow: hidden;
+      box-shadow: 0 20px 45px rgba(0, 0, 0, 0.45);
+    }
+    .ficha-card img {
+      width: 100%;
+      aspect-ratio: 16 / 9;
+      object-fit: cover;
+      display: block;
+      background: #2b2419;
+    }
+    .ficha-body { padding: 14px 16px; }
+    .ficha-body h3 { margin: 0 0 6px; font-size: 16px; }
+    .ficha-body p { margin: 0 0 12px; font-size: 13px; color: var(--muted); line-height: 1.4; }
+    .ficha-tabs { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 12px; }
+    .ficha-tab {
+      border: 1px solid rgba(255, 255, 255, 0.18);
+      background: rgba(255, 255, 255, 0.08);
+      color: #fff;
+      border-radius: 999px;
+      padding: 5px 10px;
+      font-size: 12px;
+      font-weight: 700;
+      cursor: pointer;
+    }
+    .ficha-tab.activa { background: var(--accent); color: #191209; border-color: transparent; }
+  </style>
+</head>
+<body>
+  <canvas id="escena"></canvas>
+  <button id="btn-hud-toggle" type="button">Mostrar HUD</button>
+
+  <section id="hud">
+    <div class="hud-top">
+      <div class="titulo">PGAI - ACG · Santa Rosa</div>
+      <div class="pill" id="lbl-nivel">Bosque Seco</div>
+    </div>
+    <div class="stats">
+      <div class="stat" id="lbl-tiempo">90s</div>
+      <div class="stat" id="lbl-pts">0 pts</div>
+      <div class="stat" id="lbl-bolsa">Bolsa: 0/6</div>
+      <div class="stat" id="lbl-residuos">Residuos: 12</div>
+    </div>
+    <p class="mision">
+      Recoge residuos en el sendero y deposítalos en la estación. Toca <strong>Ver fotos</strong> para abrir el visor de campo.
+    </p>
+    <div class="acciones">
+      <button class="btn primario" id="btn-accion">Recoger / Depositar</button>
+      <button class="btn verde" id="btn-fotos">Ver fotos</button>
+      <button class="btn" id="btn-cam">Vista Libre</button>
+      <button class="btn" id="btn-hud">Ocultar HUD</button>
+      <button class="btn" id="btn-reset">Reiniciar</button>
+    </div>
+  </section>
+
+  <div id="estado-assets">Cargando fotos del sendero...</div>
+
+  <div id="pad" aria-label="Controles de movimiento">
+    <button class="dir" id="up" data-dir="up">▲</button>
+    <button class="dir" id="left" data-dir="left">◀</button>
+    <button class="dir" id="down" data-dir="down">▼</button>
+    <button class="dir" id="right" data-dir="right">▶</button>
+  </div>
+
+  <div id="modal-ficha" role="dialog" aria-modal="true">
+    <div class="ficha-card">
+      <img id="ficha-img" alt="Evidencia de campo ACG" />
+      <div class="ficha-body">
+        <div class="ficha-tabs" id="ficha-tabs"></div>
+        <h3 id="ficha-titulo"></h3>
+        <p id="ficha-desc"></p>
+        <button class="btn primario" id="btn-cerrar-ficha">Cerrar visor</button>
+      </div>
+    </div>
+  </div>
+
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "https://cdn.jsdelivr.net/npm/three@0.169.0/build/three.module.js",
+        "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.169.0/examples/jsm/"
+      }
+    }
+  </script>
+  <script type="module">
+    import * as THREE from 'three';
+    import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+
+    const ASSETS = {
+      casona: './IMG_4461.jpeg',
+      ninos: './B5B7A390-5F77-4726-B7F8-04961EF766D6.jpeg',
+      estacion: './CBCD7339-8EFA-444E-ADF6-3450714DDFA2.jpeg',
+      pea: './56EE5D00-1CF6-45C7-8FDC-36C63D31D2EA.jpeg',
+    };
+
+    const FICHAS = [
+      {
+        key: 'ninos',
+        label: 'Brigada escolar',
+        titulo: 'Brigada Escolar · Sendero Santa Rosa',
+        desc: 'Estudiantes participando en recolección de residuos y educación ambiental en el bosque seco.',
+        x: 11.5, y: 3.9, z: -2.0, rotY: -0.62,
+      },
+      {
+        key: 'pea',
+        label: 'Aula PEA',
+        titulo: 'Programa de Educación Ambiental (PEA)',
+        desc: 'Infraestructura educativa del Área de Conservación Guanacaste para talleres y visitas guiadas.',
+        x: -11.5, y: 3.9, z: 5.5, rotY: 0.62,
+      },
+      {
+        key: 'estacion',
+        label: 'Reciclaje',
+        titulo: 'Estación de Reciclaje ACG',
+        desc: 'Punto de clasificación de residuos valorizables, orgánicos y ordinarios en el sendero.',
+        x: 10.5, y: 4.1, z: -17.5, rotY: -0.45,
+      },
+      {
+        key: 'casona',
+        label: 'La Casona',
+        titulo: 'La Casona · Parque Nacional Santa Rosa',
+        desc: 'Sitio histórico emblemático del bosque seco tropical en Guanacaste, Costa Rica.',
+        x: -10.5, y: 4.1, z: -17.5, rotY: 0.45,
+      },
+    ];
+
+    const canvas = document.getElementById('escena');
+    const renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+    renderer.setSize(window.innerWidth, window.innerHeight);
+    renderer.shadowMap.enabled = true;
+    renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+
+    const scene = new THREE.Scene();
+    scene.background = new THREE.Color(0x9fbcd0);
+    scene.fog = new THREE.FogExp2(0xd2c09d, 0.0095);
+
+    const camera = new THREE.PerspectiveCamera(56, window.innerWidth / window.innerHeight, 0.2, 260);
+    camera.position.set(0, 7.8, 22);
+
+    const controls = new OrbitControls(camera, canvas);
+    controls.enableDamping = true;
+    controls.maxPolarAngle = Math.PI * 0.48;
+    controls.enabled = false;
+
+    scene.add(new THREE.HemisphereLight(0xfff8e7, 0x6a5537, 1.15));
+    const dirLight = new THREE.DirectionalLight(0xfff1d2, 1.35);
+    dirLight.position.set(22, 34, 18);
+    dirLight.castShadow = true;
+    dirLight.shadow.mapSize.set(1024, 1024);
+    scene.add(dirLight);
+
+    // Suelo de bosque seco con hojarasca
+    function crearTexturaSuelo() {
+      const c = document.createElement('canvas');
+      c.width = 512;
+      c.height = 512;
+      const ctx = c.getContext('2d');
+      ctx.fillStyle = '#9a8055';
+      ctx.fillRect(0, 0, 512, 512);
+      for (let i = 0; i < 4200; i++) {
+        ctx.fillStyle = i % 3 === 0 ? 'rgba(84,63,34,0.34)' : 'rgba(210,186,136,0.22)';
+        ctx.fillRect(Math.random() * 512, Math.random() * 512, 7, 3);
+      }
+      const tex = new THREE.CanvasTexture(c);
+      tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+      tex.repeat.set(22, 22);
+      return tex;
+    }
+
+    const suelo = new THREE.Mesh(
+      new THREE.PlaneGeometry(200, 200),
+      new THREE.MeshStandardMaterial({ map: crearTexturaSuelo(), roughness: 0.96 })
+    );
+    suelo.rotation.x = -Math.PI / 2;
+    suelo.receiveShadow = true;
+    scene.add(suelo);
+
+    const sendero = new THREE.Mesh(
+      new THREE.PlaneGeometry(7.6, 70),
+      new THREE.MeshStandardMaterial({ color: 0xbea170, roughness: 0.92 })
+    );
+    sendero.rotation.x = -Math.PI / 2;
+    sendero.position.set(0, 0.03, 0);
+    scene.add(sendero);
+
+    // Bosque seco más denso con troncos y copas escalonadas
+    function crearArbol(x, z, escala = 1, seco = false) {
+      const g = new THREE.Group();
+      const matTronco = new THREE.MeshStandardMaterial({ color: 0x584431, roughness: 0.92 });
+      const tronco = new THREE.Mesh(new THREE.CylinderGeometry(0.22 * escala, 0.46 * escala, 3.8 * escala, 7), matTronco);
+      tronco.position.y = 1.9 * escala;
+      tronco.castShadow = true;
+      g.add(tronco);
+
+      const rama = new THREE.Mesh(new THREE.CylinderGeometry(0.1 * escala, 0.2 * escala, 2.0 * escala, 6), matTronco);
+      rama.position.set(0.6 * escala, 3.2 * escala, 0.1 * escala);
+      rama.rotation.z = -0.68;
+      g.add(rama);
+
+      const copa = new THREE.Mesh(
+        new THREE.DodecahedronGeometry(2.45 * escala, 1),
+        new THREE.MeshStandardMaterial({ color: seco ? 0x8a733d : 0x546635, roughness: 0.9 })
+      );
+      copa.position.y = 4.35 * escala;
+      copa.scale.set(1.5, 0.52, 1.25);
+      copa.castShadow = true;
+      g.add(copa);
+
+      g.position.set(x, 0, z);
+      scene.add(g);
+    }
+
+    for (let i = 0; i < 48; i++) {
+      const ang = (i / 48) * Math.PI * 2;
+      const radio = 15 + (i % 3) * 8.5;
+      const x = Math.cos(ang) * radio;
+      const z = Math.sin(ang) * radio - 5;
+      if (Math.abs(x) < 6.0 && z > -26 && z < 24) continue;
+      crearArbol(x, z, 0.82 + (i % 4) * 0.2, i % 3 === 0);
+    }
+
+    // Carga de fotos y paneles panorámicos
+    const estadoMap = { casona: 'FALTA', ninos: 'FALTA', estacion: 'FALTA', pea: 'FALTA' };
+    const elEstadoAssets = document.getElementById('estado-assets');
+    function actualizarEstadoAssets() {
+      elEstadoAssets.textContent =
+        `Fotos: Casona ${estadoMap.casona} · Niños ${estadoMap.ninos} · Estación ${estadoMap.estacion} · PEA ${estadoMap.pea}`;
+    }
+
+    for (const f of FICHAS) {
+      const grupo = new THREE.Group();
+      const canvasPanel = document.createElement('canvas');
+      canvasPanel.width = 1024;
+      canvasPanel.height = 576;
+      const ctx = canvasPanel.getContext('2d');
+
+      const grad = ctx.createLinearGradient(0, 0, 0, 576);
+      grad.addColorStop(0, '#7ea4b8');
+      grad.addColorStop(0.58, '#d8c398');
+      grad.addColorStop(1, '#7c623b');
+      ctx.fillStyle = grad;
+      ctx.fillRect(0, 0, 1024, 576);
+
+      const tex = new THREE.CanvasTexture(canvasPanel);
+      tex.colorSpace = THREE.SRGBColorSpace;
+
+      const posteIzq = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.18, 0.22, 6.8, 8),
+        new THREE.MeshStandardMaterial({ color: 0x4b3b2b })
+      );
+      posteIzq.position.set(-5.8, -0.4, -0.15);
+      grupo.add(posteIzq);
+
+      const posteDer = posteIzq.clone();
+      posteDer.position.x = 5.8;
+      grupo.add(posteDer);
+
+      const pantalla = new THREE.Mesh(
+        new THREE.PlaneGeometry(11.6, 6.4),
+        new THREE.MeshBasicMaterial({ map: tex, side: THREE.DoubleSide })
+      );
+      pantalla.position.set(0, 1.3, 0);
+      grupo.add(pantalla);
+
+      grupo.position.set(f.x, f.y, f.z);
+      grupo.rotation.y = f.rotY;
+      scene.add(grupo);
+
+      const img = new Image();
+      img.crossOrigin = 'anonymous';
+      img.onload = () => {
+        ctx.clearRect(0, 0, 1024, 576);
+        ctx.drawImage(img, 0, 0, 1024, 576);
+        tex.needsUpdate = true;
+        estadoMap[f.key] = 'OK';
+        actualizarEstadoAssets();
+      };
+      img.onerror = () => {
+        estadoMap[f.key] = 'FALTA';
+        actualizarEstadoAssets();
+      };
+      img.src = ASSETS[f.key];
+    }
+
+    // Estación de reciclaje y marcador del jugador
+    const estacion = new THREE.Mesh(
+      new THREE.BoxGeometry(4.2, 2.2, 2.2),
+      new THREE.MeshStandardMaterial({ color: 0x3b7a57, roughness: 0.65 })
+    );
+    estacion.position.set(4.5, 1.1, -12.5);
+    estacion.castShadow = true;
+    scene.add(estacion);
+
+    const jugador = new THREE.Group();
+    const sombra = new THREE.Mesh(
+      new THREE.CircleGeometry(1.05, 20),
+      new THREE.MeshBasicMaterial({ color: 0x2b2215, transparent: true, opacity: 0.35 })
+    );
+    sombra.rotation.x = -Math.PI / 2;
+    sombra.position.y = 0.05;
+    jugador.add(sombra);
+
+    const baliza = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.45, 0.6, 1.6, 12),
+      new THREE.MeshStandardMaterial({ color: 0xe08a2d, roughness: 0.5 })
+    );
+    baliza.position.y = 0.85;
+    baliza.castShadow = true;
+    jugador.add(baliza);
+    jugador.position.set(0, 0, 11);
+    scene.add(jugador);
+
+    // Residuos en el sendero
+    const residuos = [];
+    const coloresResiduo = [0x3b9ae1, 0xe8e4d8, 0xd9534f];
+    for (let i = 0; i < 12; i++) {
+      const m = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.24, 0.24, 0.7, 8),
+        new THREE.MeshStandardMaterial({ color: coloresResiduo[i % coloresResiduo.length] })
+      );
+      m.position.set((Math.random() - 0.5) * 10, 0.35, -12 + Math.random() * 24);
+      m.castShadow = true;
+      scene.add(m);
+      residuos.push(m);
+    }
+
+    // Visor de campo (modal con las 4 fotos reales)
+    const modalFicha = document.getElementById('modal-ficha');
+    const fichaImg = document.getElementById('ficha-img');
+    const fichaTitulo = document.getElementById('ficha-titulo');
+    const fichaDesc = document.getElementById('ficha-desc');
+    const fichaTabs = document.getElementById('ficha-tabs');
+
+    function abrirFicha(index = 0) {
+      const f = FICHAS[index] || FICHAS[0];
+      fichaImg.src = ASSETS[f.key];
+      fichaTitulo.textContent = f.titulo;
+      fichaDesc.textContent = f.desc;
+      fichaTabs.innerHTML = '';
+      FICHAS.forEach((item, i) => {
+        const b = document.createElement('button');
+        b.type = 'button';
+        b.className = 'ficha-tab' + (i === index ? ' activa' : '');
+        b.textContent = item.label;
+        b.addEventListener('click', () => abrirFicha(i));
+        fichaTabs.appendChild(b);
+      });
+      modalFicha.classList.add('abierto');
+    }
+
+    document.getElementById('btn-fotos').addEventListener('click', () => abrirFicha(0));
+    document.getElementById('btn-cerrar-ficha').addEventListener('click', () => modalFicha.classList.remove('abierto'));
+
+    // Estado y controles
+    let puntos = 0;
+    let bolsa = 0;
+    const maxBolsa = 6;
+    let tiempo = 90;
+    let camLibre = false;
+    const dirState = { up: false, down: false, left: false, right: false };
+
+    const lblTiempo = document.getElementById('lbl-tiempo');
+    const lblPts = document.getElementById('lbl-pts');
+    const lblBolsa = document.getElementById('lbl-bolsa');
+    const lblResiduos = document.getElementById('lbl-residuos');
+
+    function actualizarHud() {
+      lblTiempo.textContent = `${Math.max(0, Math.ceil(tiempo))}s`;
+      lblPts.textContent = `${puntos} pts`;
+      lblBolsa.textContent = `Bolsa: ${bolsa}/${maxBolsa}`;
+      lblResiduos.textContent = `Residuos: ${residuos.length}`;
+    }
+
+    function accionRecogerDepositar() {
+      if (jugador.position.distanceTo(estacion.position) < 6.5 && bolsa > 0) {
+        puntos += bolsa * 25;
+        bolsa = 0;
+        actualizarHud();
+        return;
+      }
+      if (bolsa >= maxBolsa) return;
+      for (let i = residuos.length - 1; i >= 0; i--) {
+        if (jugador.position.distanceTo(residuos[i].position) < 3.6) {
+          scene.remove(residuos[i]);
+          residuos.splice(i, 1);
+          bolsa += 1;
+          puntos += 10;
+          actualizarHud();
+          break;
+        }
+      }
+    }
+
+    document.getElementById('btn-accion').addEventListener('click', accionRecogerDepositar);
+    document.getElementById('btn-cam').addEventListener('click', () => {
+      camLibre = !camLibre;
+      controls.enabled = camLibre;
+    });
+    document.getElementById('btn-hud').addEventListener('click', () => document.body.classList.add('hud-oculto'));
+    document.getElementById('btn-hud-toggle').addEventListener('click', () => document.body.classList.remove('hud-oculto'));
+    document.getElementById('btn-reset').addEventListener('click', () => location.reload());
+
+    for (const btn of document.querySelectorAll('.dir')) {
+      const d = btn.dataset.dir;
+      const set = (v) => (e) => { e.preventDefault(); dirState[d] = v; };
+      btn.addEventListener('pointerdown', set(true));
+      btn.addEventListener('pointerup', set(false));
+      btn.addEventListener('pointerleave', set(false));
+      btn.addEventListener('pointercancel', set(false));
+    }
+
+    const keys = {};
+    window.addEventListener('keydown', (e) => { keys[e.key.toLowerCase()] = true; });
+    window.addEventListener('keyup', (e) => { keys[e.key.toLowerCase()] = false; });
+
+    const targetCam = new THREE.Vector3();
+    let prev = performance.now();
+
+    function loop(now) {
+      const dt = Math.min((now - prev) / 1000, 0.05);
+      prev = now;
+
+      if (tiempo > 0 && residuos.length > 0) {
+        tiempo -= dt;
+        actualizarHud();
+      }
+
+      let mx = 0, mz = 0;
+      if (dirState.left || keys['arrowleft'] || keys['a']) mx -= 1;
+      if (dirState.right || keys['arrowright'] || keys['d']) mx += 1;
+      if (dirState.up || keys['arrowup'] || keys['w']) mz -= 1;
+      if (dirState.down || keys['arrowdown'] || keys['s']) mz += 1;
+
+      if (mx !== 0 || mz !== 0) {
+        const len = Math.hypot(mx, mz);
+        mx /= len; mz /= len;
+        jugador.position.x = THREE.MathUtils.clamp(jugador.position.x + mx * 7.5 * dt, -20, 20);
+        jugador.position.z = THREE.MathUtils.clamp(jugador.position.z + mz * 7.5 * dt, -22, 22);
+      }
+
+      if (!camLibre) {
+        targetCam.set(jugador.position.x * 0.45, 7.8, jugador.position.z + 13.5);
+        camera.position.lerp(targetCam, 0.08);
+        controls.target.lerp(new THREE.Vector3(jugador.position.x * 0.35, 3.6, jugador.position.z - 12), 0.12);
+      } else {
+        controls.update();
+      }
+
+      renderer.render(scene, camera);
+      requestAnimationFrame(loop);
+    }
+
+    actualizarEstadoAssets();
+    actualizarHud();
+    requestAnimationFrame(loop);
+
+    window.addEventListener('resize', () => {
+      camera.aspect = window.innerWidth / window.innerHeight;
+      camera.updateProjectionMatrix();
+      renderer.setSize(window.innerWidth, window.innerHeight);
+    });
+  </script>
+</body>
+</html>
