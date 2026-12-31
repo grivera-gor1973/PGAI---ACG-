@@ -1,0 +1,637 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>PGAI - ACG · Ruta PEA → Sendero Indio Desnudo → Casona</title>
+  <style>
+    :root {
+      --bg: #cbb793;
+      --panel: rgba(20, 26, 20, 0.88);
+      --panel-border: rgba(255, 248, 232, 0.2);
+      --text: #f7f3e8;
+      --muted: #dcd4bf;
+      --accent: #e08a2d;
+      --accent-2: #4f8a5b;
+    }
+    * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+    html, body {
+      margin: 0; padding: 0; width: 100%; height: 100%; overflow: hidden;
+      background: var(--bg); font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      color: var(--text); touch-action: none;
+    }
+    #escena { position: fixed; inset: 0; width: 100%; height: 100%; display: block; }
+    #hud {
+      position: fixed; top: env(safe-area-inset-top, 10px); left: 10px; right: 10px; z-index: 10;
+      background: var(--panel); border: 1px solid var(--panel-border); border-radius: 16px;
+      padding: 10px 12px; backdrop-filter: blur(10px); box-shadow: 0 10px 28px rgba(0, 0, 0, 0.3);
+      transition: transform 0.2s ease, opacity 0.2s ease;
+    }
+    body.hud-oculto #hud { transform: translateY(-135%); opacity: 0; pointer-events: none; }
+    .hud-top { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 6px; }
+    .titulo { font-weight: 800; font-size: 14.5px; }
+    .pill { background: var(--accent); color: #191209; padding: 3px 10px; border-radius: 999px; font-size: 12px; font-weight: 800; }
+    .stats { display: flex; flex-wrap: wrap; gap: 5px; margin-bottom: 6px; font-size: 11.5px; }
+    .stat { background: rgba(255, 255, 255, 0.11); padding: 3px 8px; border-radius: 999px; color: var(--muted); }
+    .stat.urgente { background: rgba(217, 83, 79, 0.35); color: #fff; font-weight: 700; }
+    .mision { margin: 0 0 7px; font-size: 12px; line-height: 1.3; }
+    .acciones { display: flex; flex-wrap: wrap; gap: 6px; }
+    button.btn {
+      appearance: none; border: 0; border-radius: 10px; padding: 7px 10px;
+      font-size: 12px; font-weight: 700; color: #fff; background: #2f3a31; cursor: pointer;
+    }
+    button.btn.primario { background: var(--accent); color: #191209; }
+    button.btn.verde { background: var(--accent-2); }
+    #btn-hud-toggle {
+      position: fixed; top: calc(env(safe-area-inset-top, 10px) + 12px); right: 14px; z-index: 12;
+      border: 1px solid rgba(255,255,255,0.25); border-radius: 999px; padding: 6px 11px;
+      background: rgba(20,26,20,0.85); color: #fff; font-size: 11px; font-weight: 700; display: none;
+    }
+    body.hud-oculto #btn-hud-toggle { display: block; }
+    #pad {
+      position: fixed; right: 16px; bottom: calc(env(safe-area-inset-bottom, 14px) + 14px); z-index: 10;
+      display: grid; grid-template-columns: repeat(3, 52px); grid-template-rows: repeat(2, 52px); gap: 7px;
+    }
+    .dir {
+      border: 1px solid rgba(255,255,255,0.25); border-radius: 14px; background: rgba(20,26,20,0.84);
+      color: #fff; font-size: 17px; font-weight: 700; display: flex; align-items: center; justify-content: center;
+    }
+    .dir:active { transform: scale(0.95); background: var(--accent); color: #111; }
+    #up { grid-column: 2; grid-row: 1; } #left { grid-column: 1; grid-row: 2; }
+    #down { grid-column: 2; grid-row: 2; } #right { grid-column: 3; grid-row: 2; }
+    #estado-assets {
+      position: fixed; left: 10px; bottom: calc(env(safe-area-inset-bottom, 14px) + 14px); z-index: 10;
+      max-width: 56vw; background: rgba(20,26,20,0.84); border: 1px solid rgba(255,255,255,0.14);
+      border-radius: 12px; padding: 7px 10px; font-size: 10.5px; line-height: 1.32; color: var(--muted);
+    }
+    #modal, #overlay-nivel {
+      position: fixed; inset: 0; z-index: 30; background: rgba(12, 16, 13, 0.84);
+      display: none; align-items: center; justify-content: center; padding: 18px;
+    }
+    #modal.abierto, #overlay-nivel.abierto { display: flex; }
+    .card {
+      width: 100%; max-width: 540px; background: #18201a; border: 1px solid rgba(255,248,232,0.22);
+      border-radius: 18px; overflow: hidden; box-shadow: 0 20px 45px rgba(0,0,0,0.5);
+    }
+    .card img { width: 100%; aspect-ratio: 16/9; object-fit: cover; display: block; background: #2b2419; }
+    .card-body { padding: 14px 16px; }
+    .card-body h3 { margin: 0 0 6px; font-size: 16px; }
+    .card-body p { margin: 0 0 12px; font-size: 13px; color: var(--muted); line-height: 1.4; }
+  </style>
+</head>
+<body>
+  <canvas id="escena"></canvas>
+  <button id="btn-hud-toggle" type="button">Mostrar HUD</button>
+
+  <section id="hud">
+    <div class="hud-top">
+      <div class="titulo">PGAI - ACG · Bosque Seco</div>
+      <div class="pill" id="lbl-nivel">Nivel 1/3</div>
+    </div>
+    <div class="stats">
+      <div class="stat" id="lbl-tiempo">90s</div>
+      <div class="stat" id="lbl-pts">0 pts</div>
+      <div class="stat" id="lbl-bolsas">Bolsas: 0/0</div>
+      <div class="stat" id="lbl-basurero">Basurero 🗑️: 0</div>
+      <div class="stat" id="lbl-residuos">En bosque: 10</div>
+      <div class="stat" id="lbl-activo">Niño: Buscando</div>
+    </div>
+    <p class="mision">
+      Los niños guardan residuos en sus bolsas y al final los vacían en el basurero 🗑️ de La Casona.
+    </p>
+    <div class="acciones">
+      <button class="btn primario" id="btn-depositar">Vaciar en 🗑️ Casona</button>
+      <button class="btn verde" id="btn-ruta">Ver ruta</button>
+      <button class="btn" id="btn-pea">Ver PEA</button>
+      <button class="btn" id="btn-hud">Ocultar</button>
+      <button class="btn" id="btn-reset">Reiniciar</button>
+    </div>
+  </section>
+
+  <div id="estado-assets">Cargando ambientes del bosque seco...</div>
+
+  <div id="pad" aria-label="Controles de ruta">
+    <button class="dir" id="up" data-dir="up">▲</button>
+    <button class="dir" id="left" data-dir="left">◀</button>
+    <button class="dir" id="down" data-dir="down">▼</button>
+    <button class="dir" id="right" data-dir="right">▶</button>
+  </div>
+
+  <div id="modal" role="dialog" aria-modal="true">
+    <div class="card">
+      <img id="modal-img" alt="Ambiente interactivo ACG" />
+      <div class="card-body">
+        <h3 id="modal-titulo"></h3>
+        <p id="modal-desc"></p>
+        <button class="btn primario" id="btn-cerrar-modal">Continuar</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="overlay-nivel" role="dialog" aria-modal="true">
+    <div class="card">
+      <div class="card-body">
+        <h3 id="ov-titulo">Competencia Contrarreloj</h3>
+        <p id="ov-texto"></p>
+        <button class="btn primario" id="btn-siguiente-nivel">Siguiente nivel</button>
+      </div>
+    </div>
+  </div>
+
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "https://cdn.jsdelivr.net/npm/three@0.169.0/build/three.module.js",
+        "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.169.0/examples/jsm/"
+      }
+    }
+  </script>
+  <script type="module">
+    import * as THREE from 'three';
+
+    const ASSETS = {
+      pea: './56EE5D00-1CF6-45C7-8FDC-36C63D31D2EA.jpeg',
+      ninos: './B5B7A390-5F77-4726-B7F8-04961EF766D6.jpeg',
+      estacion: './CBCD7339-8EFA-444E-ADF6-3450714DDFA2.jpeg',
+      casona: './IMG_4461.jpeg',
+    };
+
+    const NIVELES = [
+      { nivel: 1, tiempo: 90, residuos: 10, capBolsa: 5, bonus: 150, nombre: 'Ronda Escolar' },
+      { nivel: 2, tiempo: 75, residuos: 16, capBolsa: 6, bonus: 250, nombre: 'Brigada Rápida' },
+      { nivel: 3, tiempo: 60, residuos: 22, capBolsa: 7, bonus: 400, nombre: 'Copa Bosque Seco' },
+    ];
+
+    const canvas = document.getElementById('escena');
+    const renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+    renderer.setSize(window.innerWidth, window.innerHeight);
+    renderer.shadowMap.enabled = true;
+    renderer.toneMapping = THREE.ACESFilmicToneMapping;
+
+    const scene = new THREE.Scene();
+    scene.fog = new THREE.FogExp2(0xd8c398, 0.0072);
+
+    const skyCanvas = document.createElement('canvas');
+    skyCanvas.width = 16; skyCanvas.height = 256;
+    const sctx = skyCanvas.getContext('2d');
+    const sgrad = sctx.createLinearGradient(0, 0, 0, 256);
+    sgrad.addColorStop(0.0, '#4a7fa8'); sgrad.addColorStop(0.55, '#b6ced6'); sgrad.addColorStop(1.0, '#e3d0a8');
+    sctx.fillStyle = sgrad; sctx.fillRect(0, 0, 16, 256);
+    const skyTex = new THREE.CanvasTexture(skyCanvas); skyTex.colorSpace = THREE.SRGBColorSpace;
+    scene.add(new THREE.Mesh(new THREE.SphereGeometry(200, 24, 16), new THREE.MeshBasicMaterial({ map: skyTex, side: THREE.BackSide, depthWrite: false })));
+
+    const camera = new THREE.PerspectiveCamera(58, window.innerWidth / window.innerHeight, 0.2, 340);
+    scene.add(new THREE.HemisphereLight(0xfff5dc, 0x765c36, 1.25));
+    const sun = new THREE.DirectionalLight(0xffebc2, 1.5);
+    sun.position.set(28, 36, 22); sun.castShadow = true; scene.add(sun);
+
+    const groundCanvas = document.createElement('canvas');
+    groundCanvas.width = 512; groundCanvas.height = 512;
+    const gctx = groundCanvas.getContext('2d');
+    gctx.fillStyle = '#9c814f'; gctx.fillRect(0, 0, 512, 512);
+    for (let i = 0; i < 6500; i++) {
+      gctx.fillStyle = i % 3 === 0 ? 'rgba(84,61,28,0.34)' : 'rgba(214,186,126,0.25)';
+      gctx.fillRect(Math.random() * 512, Math.random() * 512, 8, 3);
+    }
+    const groundTex = new THREE.CanvasTexture(groundCanvas);
+    groundTex.wrapS = groundTex.wrapT = THREE.RepeatWrapping; groundTex.repeat.set(30, 30);
+    const suelo = new THREE.Mesh(new THREE.PlaneGeometry(280, 280), new THREE.MeshStandardMaterial({ map: groundTex, roughness: 0.96 }));
+    suelo.rotation.x = -Math.PI / 2; suelo.receiveShadow = true; scene.add(suelo);
+
+    const sendero = new THREE.Mesh(new THREE.PlaneGeometry(9.2, 72), new THREE.MeshStandardMaterial({ color: 0xc2a26c, roughness: 0.94 }));
+    sendero.rotation.x = -Math.PI / 2; sendero.position.set(0, 0.03, -4); sendero.receiveShadow = true; scene.add(sendero);
+
+    // Balizas de ruta
+    [
+      { z: 26, color: 0x4f8a5b },
+      { z: 6,  color: 0xe08a2d },
+      { z: -8, color: 0x3b7a57 },
+      { z: -27.5, color: 0xd9534f },
+    ].forEach((h) => {
+      const aro = new THREE.Mesh(new THREE.RingGeometry(1.1, 1.55, 24), new THREE.MeshBasicMaterial({ color: h.color, side: THREE.DoubleSide }));
+      aro.rotation.x = -Math.PI / 2; aro.position.set(0, 0.07, h.z); scene.add(aro);
+    });
+
+    const cercaMat = new THREE.MeshStandardMaterial({ color: 0x674c31, roughness: 0.92 });
+    for (const lado of [-4.8, 4.8]) {
+      for (let z = 22; z >= -28; z -= 6) {
+        const poste = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.13, 1.15, 7), cercaMat);
+        poste.position.set(lado, 0.58, z); poste.castShadow = true; scene.add(poste);
+        if (z > -28) {
+          for (const h of [0.55, 0.95]) {
+            const tabla = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.11, 6), cercaMat);
+            tabla.position.set(lado, h, z - 3); scene.add(tabla);
+          }
+        }
+      }
+    }
+
+    // Árboles secos pequeños hacia los bordes para no tapar el ámbito de recolección
+    function crearArbolSecoPequeno(x, z, escala, rotY, tono) {
+      const arbol = new THREE.Group();
+      const mat = new THREE.MeshStandardMaterial({ color: tono, roughness: 0.95 });
+      const tronco = new THREE.Mesh(new THREE.CylinderGeometry(0.11 * escala, 0.22 * escala, 2.7 * escala, 7), mat);
+      tronco.position.y = 1.35 * escala; arbol.add(tronco);
+
+      const ramas = [
+        { len: 1.55, x: 0.45, y: 2.05, rotZ: -0.68 },
+        { len: 1.4,  x: -0.42, y: 2.18, rotZ: 0.72 },
+        { len: 1.1,  x: 0.26, y: 2.65, rotZ: -0.48 },
+      ];
+      ramas.forEach((r) => {
+        const rama = new THREE.Mesh(new THREE.CylinderGeometry(0.03 * escala, 0.08 * escala, r.len * escala, 6), mat);
+        rama.position.set(r.x * escala, r.y * escala, 0); rama.rotation.z = r.rotZ; arbol.add(rama);
+      });
+      arbol.position.set(x, 0, z); arbol.rotation.y = rotY; scene.add(arbol);
+    }
+
+    const tonosSecos = [0x74634f, 0x83725c, 0x645545];
+    for (let i = 0; i < 32; i++) {
+      const lado = i % 2 === 0 ? -1 : 1;
+      const z = 22 - (i * 1.95) + (Math.random() - 0.5) * 2;
+      const x = lado * (11.5 + Math.random() * 16.5);
+      if (lado === 1 && z > -15 && z < -1) x += 9.5;
+      if (Math.abs(z - 6) < 2.4 && Math.abs(x) < 12) continue;
+      crearArbolSecoPequeno(x, z, 0.44 + Math.random() * 0.24, Math.random() * Math.PI * 2, tonosSecos[i % tonosSecos.length]);
+    }
+
+    const zacateMat = new THREE.MeshStandardMaterial({ color: 0xa68b4c, roughness: 0.95 });
+    for (let i = 0; i < 75; i++) {
+      const lado = i % 2 === 0 ? -1 : 1;
+      const mata = new THREE.Mesh(new THREE.ConeGeometry(0.48 + Math.random() * 0.35, 0.62 + Math.random() * 0.35, 5), zacateMat);
+      mata.position.set(lado * (6.2 + Math.random() * 24), 0.3, -36 + Math.random() * 72);
+      scene.add(mata);
+    }
+
+    // Rótulo Sendero Indio Desnudo
+    {
+      const c = document.createElement('canvas'); c.width = 1024; c.height = 220;
+      const ctx = c.getContext('2d');
+      ctx.fillStyle = '#4a3522'; ctx.fillRect(0, 0, 1024, 220);
+      ctx.strokeStyle = '#d4b475'; ctx.lineWidth = 10; ctx.strokeRect(14, 14, 996, 192);
+      ctx.fillStyle = '#f6ebd2'; ctx.font = 'bold 54px system-ui, sans-serif'; ctx.textAlign = 'center';
+      ctx.fillText('SENDERO INDIO DESNUDO', 512, 128);
+      const tex = new THREE.CanvasTexture(c); tex.colorSpace = THREE.SRGBColorSpace;
+      const arco = new THREE.Group();
+      const posteMat = new THREE.MeshStandardMaterial({ color: 0x563e28, roughness: 0.9 });
+      for (const px of [-4.6, 4.6]) {
+        const p = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.26, 5.2, 8), posteMat);
+        p.position.set(px, 2.6, 0); arco.add(p);
+      }
+      const tabla = new THREE.Mesh(new THREE.BoxGeometry(9.8, 2.0, 0.28), new THREE.MeshStandardMaterial({ map: tex, roughness: 0.8 }));
+      tabla.position.set(0, 4.6, 0); arco.add(tabla);
+      arco.position.set(0, 0, 6); scene.add(arco);
+    }
+
+    const interactivos = [];
+    const estadoMap = { pea: 'FALTA', ninos: 'FALTA', estacion: 'FALTA', casona: 'FALTA' };
+    const elEstado = document.getElementById('estado-assets');
+    function actualizarEstado() {
+      elEstado.textContent = `Fotos: PEA ${estadoMap.pea} · Niños ${estadoMap.ninos} · Reciclaje ${estadoMap.estacion} · Casona ${estadoMap.casona}`;
+    }
+
+    function crearAmbienteFoto({ key, titulo, desc, x, z, rotY, ancho, alto, techoColor }) {
+      const grupo = new THREE.Group();
+      const c = document.createElement('canvas'); c.width = 1280; c.height = 720;
+      const ctx = c.getContext('2d'); ctx.fillStyle = '#3b3024'; ctx.fillRect(0, 0, 1280, 720);
+      const tex = new THREE.CanvasTexture(c); tex.colorSpace = THREE.SRGBColorSpace;
+      const muro = new THREE.Mesh(new THREE.BoxGeometry(ancho + 0.8, alto + 0.7, 0.6), new THREE.MeshStandardMaterial({ color: 0x5c4732, roughness: 0.88 }));
+      muro.position.set(0, alto / 2 + 0.4, -0.35); muro.castShadow = true; grupo.add(muro);
+      const techo = new THREE.Mesh(new THREE.BoxGeometry(ancho + 1.5, 0.35, 3.2), new THREE.MeshStandardMaterial({ color: techoColor, roughness: 0.72 }));
+      techo.position.set(0, alto + 0.9, 0.8); techo.rotation.x = 0.14; grupo.add(techo);
+      const pantalla = new THREE.Mesh(new THREE.PlaneGeometry(ancho, alto), new THREE.MeshBasicMaterial({ map: tex, side: THREE.DoubleSide }));
+      pantalla.position.set(0, alto / 2 + 0.4, 0.02);
+      pantalla.userData = { tipo: 'ambiente', key, titulo, desc };
+      grupo.add(pantalla); interactivos.push(pantalla);
+      grupo.position.set(x, 0, z); grupo.rotation.y = rotY; scene.add(grupo);
+      const img = new Image(); img.crossOrigin = 'anonymous';
+      img.onload = () => { ctx.drawImage(img, 0, 0, 1280, 720); tex.needsUpdate = true; estadoMap[key] = 'OK'; actualizarEstado(); };
+      img.onerror = () => { estadoMap[key] = 'FALTA'; actualizarEstado(); };
+      img.src = ASSETS[key];
+    }
+
+    crearAmbienteFoto({ key: 'pea', titulo: 'Escuela / Aula PEA · Salida', desc: 'Punto de salida de la brigada hacia el Sendero Indio Desnudo.', x: 0, z: 26, rotY: 0, ancho: 14.5, alto: 6.8, techoColor: 0x8d9699 });
+    crearAmbienteFoto({ key: 'estacion', titulo: 'Estación de Reciclaje', desc: 'Punto intermedio en el bosque seco.', x: 11.5, z: -8, rotY: -0.65, ancho: 11.5, alto: 6.0, techoColor: 0x476f57 });
+    crearAmbienteFoto({ key: 'casona', titulo: 'La Casona Santa Rosa · Meta', desc: 'Aquí están los basureros 🗑️ para depositar las bolsas al final.', x: 0, z: -34, rotY: 0, ancho: 16, alto: 7.2, techoColor: 0x8f452d });
+
+    // Basureros 🗑️ en La Casona (meta de depósito final)
+    const basureros = new THREE.Group();
+    [0x2b7de9, 0x3b8a5a, 0xe0b02d, 0x3d4349].forEach((col, i) => {
+      const tacho = new THREE.Mesh(new THREE.CylinderGeometry(0.72, 0.62, 1.65, 16), new THREE.MeshStandardMaterial({ color: col, roughness: 0.52 }));
+      tacho.position.set((i - 1.5) * 1.9, 0.82, 0); tacho.castShadow = true; basureros.add(tacho);
+    });
+    const zonaCasona = new THREE.Vector3(0, 0, -27.5);
+    basureros.position.copy(zonaCasona); scene.add(basureros);
+
+    function crearNino3D({ id, nombre, cropCenterX, gorraColor, x, z }) {
+      const g = new THREE.Group();
+      const matPantalon = new THREE.MeshStandardMaterial({ color: 0x2a3b4c, roughness: 0.85 });
+      const matCamisa = new THREE.MeshStandardMaterial({ color: 0xf4f1e8, roughness: 0.8 });
+      const matMochila = new THREE.MeshStandardMaterial({ color: 0x4d6b52, roughness: 0.85 });
+
+      const piernaIzq = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.85, 0.3), matPantalon);
+      piernaIzq.position.set(-0.2, 0.42, 0); piernaIzq.castShadow = true;
+      const piernaDer = piernaIzq.clone(); piernaDer.position.x = 0.2;
+      g.add(piernaIzq, piernaDer);
+
+      const torso = new THREE.Mesh(new THREE.BoxGeometry(0.86, 1.02, 0.48), matCamisa);
+      torso.position.y = 1.35; torso.castShadow = true; g.add(torso);
+
+      const brazoIzq = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.74, 0.24), matCamisa);
+      brazoIzq.position.set(-0.56, 1.4, 0);
+      const brazoDer = brazoIzq.clone(); brazoDer.position.x = 0.56;
+      g.add(brazoIzq, brazoDer);
+
+      const mochila = new THREE.Mesh(new THREE.BoxGeometry(0.58, 0.72, 0.28), matMochila);
+      mochila.position.set(0, 1.4, -0.36); g.add(mochila);
+
+      // Bolsa visible que crece al guardar residuos
+      const bolsaMesh = new THREE.Mesh(
+        new THREE.DodecahedronGeometry(0.36, 0),
+        new THREE.MeshStandardMaterial({ color: 0xf5f2e6, roughness: 0.85 })
+      );
+      bolsaMesh.position.set(0.68, 0.82, 0.25); g.add(bolsaMesh);
+
+      const fc = document.createElement('canvas'); fc.width = 256; fc.height = 256;
+      const fctx = fc.getContext('2d');
+      const ftex = new THREE.CanvasTexture(fc); ftex.colorSpace = THREE.SRGBColorSpace;
+      const rostro = new THREE.Mesh(new THREE.CircleGeometry(0.46, 24), new THREE.MeshBasicMaterial({ map: ftex, side: THREE.DoubleSide }));
+      rostro.position.set(0, 2.24, 0.26);
+      rostro.userData = { tipo: 'nino', id }; torso.userData = { tipo: 'nino', id };
+      g.add(rostro);
+
+      const gorra = new THREE.Mesh(new THREE.CylinderGeometry(0.42, 0.48, 0.2, 14), new THREE.MeshStandardMaterial({ color: gorraColor }));
+      gorra.position.set(0, 2.66, 0.04); g.add(gorra);
+
+      const anillo = new THREE.Mesh(new THREE.RingGeometry(0.95, 1.18, 24), new THREE.MeshBasicMaterial({ color: 0xe08a2d, side: THREE.DoubleSide }));
+      anillo.rotation.x = -Math.PI / 2; anillo.position.y = 0.05; g.add(anillo);
+
+      const img = new Image(); img.crossOrigin = 'anonymous';
+      img.onload = () => {
+        const sw = img.width * 0.16, sh = img.height * 0.26;
+        const sx = Math.max(0, Math.min(img.width - sw, img.width * cropCenterX - sw * 0.5));
+        const sy = img.height * 0.22;
+        fctx.save(); fctx.beginPath(); fctx.arc(128, 128, 122, 0, Math.PI * 2); fctx.clip();
+        fctx.drawImage(img, sx, sy, sw, sh, 0, 0, 256, 256); fctx.restore();
+        ftex.needsUpdate = true;
+      };
+      img.src = ASSETS.ninos;
+
+      g.position.set(x, 0, z); scene.add(g);
+      return {
+        id, nombre, group: g, piernaIzq, piernaDer, brazoIzq, brazoDer, bolsaMesh, anillo,
+        estado: 'Buscando', bolsa: 0, depositados: 0, pausa: 0, ordenObjetivo: null,
+      };
+    }
+
+    const ninos = [
+      crearNino3D({ id: 0, nombre: 'Niño', cropCenterX: 0.40, gorraColor: 0xc9b997, x: -2.0, z: 21 }),
+      crearNino3D({ id: 1, nombre: 'Niña', cropCenterX: 0.64, gorraColor: 0x395873, x: 2.0, z: 19 }),
+    ];
+    let ninoActivo = 0;
+
+    // Residuos: botellas y bolsas plásticas en el bosque seco
+    const residuos = [];
+    function crearResiduo(tipo) {
+      const g = new THREE.Group();
+      const m = tipo === 'botella'
+        ? new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.19, 0.72, 10), new THREE.MeshStandardMaterial({ color: 0x76c5e8, transparent: true, opacity: 0.85 }))
+        : new THREE.Mesh(new THREE.DodecahedronGeometry(0.36, 0), new THREE.MeshStandardMaterial({ color: 0xf2f0e8, transparent: true, opacity: 0.8 }));
+      if (tipo === 'botella') m.rotation.z = Math.PI / 2; else m.scale.set(1.3, 0.35, 0.9);
+      m.position.y = 0.18; g.add(m); g.userData.tipo = tipo; return g;
+    }
+
+    let idxNivel = 0, puntos = 0, totalBasurero = 0;
+    let tiempoRestante = NIVELES[0].tiempo, nivelCompletado = false;
+    let introTimer = 2.6, vistaRuta = false;
+    const camAnchor = new THREE.Vector3(0, 0, 22);
+
+    function actualizarBolsaVisual(nino) {
+      const s = 0.7 + nino.bolsa * 0.22;
+      nino.bolsaMesh.scale.set(s, s, s);
+    }
+
+    function cargarNivel(i) {
+      idxNivel = i; const cfg = NIVELES[idxNivel];
+      residuos.forEach((r) => scene.remove(r)); residuos.length = 0;
+      for (let k = 0; k < cfg.residuos; k++) {
+        const item = crearResiduo(k % 2 === 0 ? 'botella' : 'bolsa');
+        item.position.set((Math.random() - 0.5) * 6.4, 0.05, -24 + Math.random() * 44);
+        scene.add(item); residuos.push(item);
+      }
+      tiempoRestante = cfg.tiempo; nivelCompletado = false; introTimer = 2.6; vistaRuta = false;
+      camAnchor.set(0, 0, 22);
+      ninos[0].group.position.set(-2.0, 0, 21); ninos[1].group.position.set(2.0, 0, 19);
+      ninos.forEach((n) => { n.bolsa = 0; n.pausa = 0; n.ordenObjetivo = null; actualizarBolsaVisual(n); });
+      actualizarHud();
+    }
+
+    const raycaster = new THREE.Raycaster(), pointer = new THREE.Vector2();
+    const modal = document.getElementById('modal');
+    canvas.addEventListener('pointerdown', (e) => {
+      if (e.target !== canvas) return;
+      const rect = canvas.getBoundingClientRect();
+      pointer.x = ((e.clientX - rect.left) / rect.width) * 2 - 1;
+      pointer.y = -((e.clientY - rect.top) / rect.height) * 2 + 1;
+      raycaster.setFromCamera(pointer, camera);
+      const hitN = raycaster.intersectObjects(ninos.flatMap((n) => n.group.children), true);
+      const ninoHit = hitN.find((h) => h.object.userData && h.object.userData.tipo === 'nino');
+      if (ninoHit) {
+        ninoActivo = ninoHit.object.userData.id;
+        const na = ninos[ninoActivo];
+        na.ordenObjetivo = (na.bolsa >= NIVELES[idxNivel].capBolsa || residuos.length === 0)
+          ? zonaCasona.clone()
+          : (residuos[0] ? residuos[0].position.clone() : zonaCasona.clone());
+        actualizarHud(); return;
+      }
+      const hitA = raycaster.intersectObjects(interactivos);
+      if (hitA.length) {
+        const d = hitA[0].object.userData;
+        document.getElementById('modal-img').src = ASSETS[d.key];
+        document.getElementById('modal-titulo').textContent = d.titulo;
+        document.getElementById('modal-desc').textContent = d.desc;
+        modal.classList.add('abierto');
+      }
+    });
+
+    document.getElementById('btn-cerrar-modal').addEventListener('click', () => modal.classList.remove('abierto'));
+
+    const lblNivel = document.getElementById('lbl-nivel'), lblTiempo = document.getElementById('lbl-tiempo'),
+      lblPts = document.getElementById('lbl-pts'), lblBolsas = document.getElementById('lbl-bolsas'),
+      lblBasurero = document.getElementById('lbl-basurero'), lblResiduos = document.getElementById('lbl-residuos'),
+      lblActivo = document.getElementById('lbl-activo');
+
+    function actualizarHud() {
+      const cfg = NIVELES[idxNivel];
+      const sumaBolsas = ninos.reduce((a, n) => a + n.bolsa, 0);
+      lblNivel.textContent = `Nivel ${cfg.nivel}/3 · ${cfg.nombre}`;
+      lblTiempo.textContent = `${Math.max(0, Math.ceil(tiempoRestante))}s`;
+      lblTiempo.classList.toggle('urgente', tiempoRestante <= 15);
+      lblPts.textContent = `${puntos} pts`;
+      lblBolsas.textContent = `Bolsas: ${sumaBolsas}/${cfg.capBolsa * 2}`;
+      lblBasurero.textContent = `Basurero 🗑️: ${totalBasurero}`;
+      lblResiduos.textContent = `En bosque: ${residuos.length}`;
+      const na = ninos[ninoActivo];
+      lblActivo.textContent = `${na.nombre}: ${na.estado}`;
+      ninos.forEach((n, idx) => { n.anillo.visible = idx === ninoActivo; });
+    }
+
+    function vaciarBolsasEnCasona() {
+      let depositadoAhora = 0;
+      ninos.forEach((n) => {
+        if (n.bolsa > 0) {
+          depositadoAhora += n.bolsa;
+          n.depositados += n.bolsa;
+          n.bolsa = 0;
+          actualizarBolsaVisual(n);
+        }
+      });
+      if (depositadoAhora > 0) {
+        totalBasurero += depositadoAhora;
+        puntos += depositadoAhora * 35;
+        actualizarHud();
+      }
+      return depositadoAhora;
+    }
+
+    document.getElementById('btn-depositar').addEventListener('click', () => {
+      ninos.forEach((n) => { n.ordenObjetivo = zonaCasona.clone(); n.estado = 'Al basurero 🗑️'; });
+      vaciarBolsasEnCasona();
+    });
+    document.getElementById('btn-ruta').addEventListener('click', () => { vistaRuta = !vistaRuta; });
+    document.getElementById('btn-pea').addEventListener('click', () => { introTimer = 2.2; vistaRuta = false; });
+    document.getElementById('btn-hud').addEventListener('click', () => document.body.classList.add('hud-oculto'));
+    document.getElementById('btn-hud-toggle').addEventListener('click', () => document.body.classList.remove('hud-oculto'));
+    document.getElementById('btn-reset').addEventListener('click', () => { puntos = 0; totalBasurero = 0; cargarNivel(0); });
+
+    const dir = { up: false, down: false, left: false, right: false };
+    for (const b of document.querySelectorAll('.dir')) {
+      const k = b.dataset.dir, set = (v) => (e) => { e.preventDefault(); dir[k] = v; };
+      b.addEventListener('pointerdown', set(true)); b.addEventListener('pointerup', set(false));
+      b.addEventListener('pointerleave', set(false)); b.addEventListener('pointercancel', set(false));
+    }
+
+    const overlay = document.getElementById('overlay-nivel');
+    document.getElementById('btn-siguiente-nivel').addEventListener('click', () => {
+      overlay.classList.remove('abierto');
+      if (idxNivel < NIVELES.length - 1) cargarNivel(idxNivel + 1); else { puntos = 0; totalBasurero = 0; cargarNivel(0); }
+    });
+
+    let prev = performance.now();
+    function loop(now) {
+      const dt = Math.min((now - prev) / 1000, 0.05);
+      prev = now;
+      const cfg = NIVELES[idxNivel];
+
+      if (introTimer > 0) introTimer = Math.max(0, introTimer - dt);
+
+      if (!nivelCompletado && !modal.classList.contains('abierto')) {
+        tiempoRestante -= dt;
+
+        let mx = 0, mz = 0;
+        if (dir.left) mx -= 1; if (dir.right) mx += 1;
+        if (dir.up) mz -= 1; if (dir.down) mz += 1;
+        if (mx || mz) {
+          vistaRuta = false;
+          const len = Math.hypot(mx, mz);
+          camAnchor.x = THREE.MathUtils.clamp(camAnchor.x + (mx / len) * 12 * dt, -6, 6);
+          camAnchor.z = THREE.MathUtils.clamp(camAnchor.z + (mz / len) * 12 * dt, -28, 24);
+        }
+
+        ninos.forEach((nino, idx) => {
+          if (nino.pausa > 0) {
+            nino.pausa = Math.max(0, nino.pausa - dt);
+            nino.group.position.y = Math.sin((1 - nino.pausa / 0.45) * Math.PI) * 0.42;
+            return;
+          }
+          nino.group.position.y = 0;
+
+          const debeIrCasona = nino.bolsa >= cfg.capBolsa || residuos.length === 0;
+          const objetivo = debeIrCasona ? zonaCasona : (nino.ordenObjetivo || (residuos[idx % residuos.length] && residuos[idx % residuos.length].position) || zonaCasona);
+          const dx = objetivo.x - nino.group.position.x, dz = objetivo.z - nino.group.position.z;
+          const dist = Math.hypot(dx, dz);
+
+          if (dist > 1.05) {
+            const vel = 4.3;
+            nino.group.position.x += (dx / dist) * vel * dt;
+            nino.group.position.z += (dz / dist) * vel * dt;
+            nino.group.rotation.y = Math.atan2(dx, dz);
+            const ciclo = Math.sin(now * 0.011 + idx * 1.6);
+            nino.piernaIzq.rotation.x = ciclo * 0.65; nino.piernaDer.rotation.x = -ciclo * 0.65;
+            nino.brazoIzq.rotation.x = -ciclo * 0.55; nino.brazoDer.rotation.x = ciclo * 0.55;
+            nino.estado = debeIrCasona ? 'Al basurero 🗑️' : 'Recogiendo';
+          } else {
+            nino.ordenObjetivo = null;
+            if (debeIrCasona || objetivo === zonaCasona) {
+              if (nino.bolsa > 0) {
+                totalBasurero += nino.bolsa;
+                puntos += nino.bolsa * 35;
+                nino.depositados += nino.bolsa;
+                nino.bolsa = 0;
+                actualizarBolsaVisual(nino);
+                nino.pausa = 0.45;
+                nino.estado = 'Depositó en 🗑️';
+              }
+            } else if (residuos.length > 0 && nino.bolsa < cfg.capBolsa) {
+              const rIdx = residuos.findIndex((r) => r.position.distanceTo(nino.group.position) < 2.2);
+              const tIdx = rIdx >= 0 ? rIdx : 0;
+              scene.remove(residuos[tIdx]); residuos.splice(tIdx, 1);
+              nino.bolsa += 1;
+              puntos += 15;
+              actualizarBolsaVisual(nino);
+              nino.pausa = 0.45;
+              nino.estado = 'Guardó en bolsa';
+            }
+          }
+          const esAct = idx === ninoActivo;
+          const s = esAct ? 1.15 + Math.sin(now * 0.008) * 0.07 : 1.0;
+          nino.anillo.scale.lerp(new THREE.Vector3(s, s, 1), 0.2);
+        });
+
+        if (!mx && !mz && introTimer <= 0 && !vistaRuta) {
+          const avgZ = (ninos[0].group.position.z + ninos[1].group.position.z) * 0.5;
+          camAnchor.z = THREE.MathUtils.lerp(camAnchor.z, THREE.MathUtils.clamp(avgZ, -24, 18), 0.03);
+        }
+
+        const bolsasPendientes = ninos.reduce((a, n) => a + n.bolsa, 0);
+        if (residuos.length === 0 && bolsasPendientes === 0) {
+          nivelCompletado = true;
+          puntos += cfg.bonus + Math.max(0, Math.round(tiempoRestante) * 5);
+          document.getElementById('ov-titulo').textContent = `Nivel ${cfg.nivel} completado`;
+          document.getElementById('ov-texto').textContent =
+            `Todo depositado en el basurero 🗑️ de La Casona (${totalBasurero} residuos). Puntaje: ${puntos} pts.`;
+          overlay.classList.add('abierto');
+        } else if (tiempoRestante <= 0) {
+          nivelCompletado = true;
+          document.getElementById('ov-titulo').textContent = 'Tiempo agotado';
+          document.getElementById('ov-texto').textContent = 'No se completó la recolección y depósito a tiempo.';
+          document.getElementById('btn-siguiente-nivel').textContent = 'Reintentar nivel';
+          overlay.classList.add('abierto');
+        }
+        actualizarHud();
+      }
+
+      if (introTimer > 0) {
+        camera.position.lerp(new THREE.Vector3(0, 8.2, 41), 0.12);
+        camera.lookAt(0, 3.8, 22);
+      } else if (vistaRuta) {
+        camera.position.lerp(new THREE.Vector3(0, 26, 36), 0.08);
+        camera.lookAt(0, 1.5, -8);
+      } else {
+        camera.position.lerp(new THREE.Vector3(camAnchor.x * 0.35, 7.6, camAnchor.z + 13.5), 0.08);
+        camera.lookAt(camAnchor.x * 0.2, 2.4, camAnchor.z - 12);
+      }
+
+      renderer.render(scene, camera);
+      requestAnimationFrame(loop);
+    }
+
+    cargarNivel(0); actualizarEstado(); requestAnimationFrame(loop);
+    window.addEventListener('resize', () => {
+      camera.aspect = window.innerWidth / window.innerHeight;
+      camera.updateProjectionMatrix(); renderer.setSize(window.innerWidth, window.innerHeight);
+    });
+  </script>
+</body>
+</html>
