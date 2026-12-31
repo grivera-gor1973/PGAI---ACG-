@@ -1,0 +1,60 @@
+    const ASSETS = {
+      casona: './PEGA_AQUI_UUID_CASONA.jpeg',
+      ninos: './PEGA_AQUI_UUID_NINOS.jpeg',
+      estacion: './PEGA_AQUI_UUID_ESTACION.jpeg',
+      pea: './56EE5D00-1CF6-45C7-8FDC-36C63D31D2EA.jpeg',
+    };
+
+    function crearCartelFoto(titulo, assetKey, x, y, z, rotY = 0) {
+      const grupo = new THREE.Group();
+      const canvasRespaldo = document.createElement('canvas');
+      canvasRespaldo.width = 1024;
+      canvasRespaldo.height = 576;
+      const ctx = canvasRespaldo.getContext('2d');
+
+      function pintarBosqueRespaldo() {
+        const grad = ctx.createLinearGradient(0, 0, 0, 576);
+        grad.addColorStop(0, '#7ea4b8');
+        grad.addColorStop(0.55, '#d8c398');
+        grad.addColorStop(1, '#7c623b');
+        ctx.fillStyle = grad;
+        ctx.fillRect(0, 0, 1024, 576);
+        ctx.fillStyle = 'rgba(20, 26, 20, 0.55)';
+        ctx.fillRect(28, 492, 520, 54);
+        ctx.fillStyle = '#f7f3e8';
+        ctx.font = '600 24px sans-serif';
+        ctx.fillText(titulo, 46, 527);
+      }
+
+      pintarBosqueRespaldo();
+      const tex = new THREE.CanvasTexture(canvasRespaldo);
+      tex.colorSpace = THREE.SRGBColorSpace;
+
+      const pantalla = new THREE.Mesh(
+        new THREE.PlaneGeometry(11.5, 6.5),
+        new THREE.MeshBasicMaterial({ map: tex, side: THREE.DoubleSide })
+      );
+      pantalla.position.set(0, 1.2, 0);
+      grupo.add(pantalla);
+
+      grupo.position.set(x, y, z);
+      grupo.rotation.y = rotY;
+      scene.add(grupo);
+
+      const img = new Image();
+      img.crossOrigin = 'anonymous';
+      img.onload = () => {
+        ctx.clearRect(0, 0, 1024, 576);
+        ctx.drawImage(img, 0, 0, 1024, 576);
+        tex.needsUpdate = true;
+        estadoMap[assetKey] = 'OK';
+        actualizarEstadoAssets();
+      };
+      img.onerror = () => {
+        pintarBosqueRespaldo();
+        tex.needsUpdate = true;
+        estadoMap[assetKey] = 'FALTA';
+        actualizarEstadoAssets();
+      };
+      img.src = ASSETS[assetKey];
+    }
