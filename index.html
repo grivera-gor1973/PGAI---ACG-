@@ -1,0 +1,652 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>ACG · PGAI - Área de Conservación Guanacaste · Ruta PEA → Sendero Indio Desnudo → Casona</title>
+  <style>
+    :root {
+      --bg: #cbb793;
+      --panel: rgba(20, 26, 20, 0.88);
+      --panel-border: rgba(255, 248, 232, 0.2);
+      --text: #f7f3e8;
+      --muted: #dcd4bf;
+      --accent: #e08a2d;
+      --accent-2: #4f8a5b;
+    }
+    * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+    html, body {
+      margin: 0; padding: 0; width: 100%; height: 100%; overflow: hidden;
+      background: var(--bg); font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      color: var(--text); touch-action: none;
+    }
+    #escena { position: fixed; inset: 0; width: 100%; height: 100%; display: block; }
+    #hud {
+      position: fixed; top: env(safe-area-inset-top, 10px); left: 10px; right: 10px; z-index: 10;
+      background: var(--panel); border: 1px solid var(--panel-border); border-radius: 16px;
+      padding: 10px 12px; backdrop-filter: blur(10px); box-shadow: 0 10px 28px rgba(0, 0, 0, 0.3);
+      transition: transform 0.2s ease, opacity 0.2s ease;
+    }
+    body.hud-oculto #hud { transform: translateY(-135%); opacity: 0; pointer-events: none; }
+    .hud-top { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 6px; }
+    .titulo { font-weight: 800; font-size: 14.5px; }
+    .pill { background: var(--accent); color: #191209; padding: 3px 10px; border-radius: 999px; font-size: 12px; font-weight: 800; }
+    .stats { display: flex; flex-wrap: wrap; gap: 5px; margin-bottom: 6px; font-size: 11.5px; }
+    .stat { background: rgba(255, 255, 255, 0.11); padding: 3px 8px; border-radius: 999px; color: var(--muted); }
+    .stat.urgente { background: rgba(217, 83, 79, 0.35); color: #fff; font-weight: 700; }
+    .mision { margin: 0 0 7px; font-size: 12px; line-height: 1.3; }
+    .acciones { display: flex; flex-wrap: wrap; gap: 6px; }
+    button.btn {
+      appearance: none; border: 0; border-radius: 10px; padding: 7px 10px;
+      font-size: 12px; font-weight: 700; color: #fff; background: #2f3a31; cursor: pointer;
+    }
+    button.btn.primario { background: var(--accent); color: #191209; }
+    button.btn.verde { background: var(--accent-2); }
+    #btn-hud-toggle {
+      position: fixed; top: calc(env(safe-area-inset-top, 10px) + 12px); right: 14px; z-index: 12;
+      border: 1px solid rgba(255,255,255,0.25); border-radius: 999px; padding: 6px 11px;
+      background: rgba(20,26,20,0.85); color: #fff; font-size: 11px; font-weight: 700; display: none;
+    }
+    body.hud-oculto #btn-hud-toggle { display: block; }
+    #pad {
+      position: fixed; right: 16px; bottom: calc(env(safe-area-inset-bottom, 14px) + 14px); z-index: 10;
+      display: grid; grid-template-columns: repeat(3, 52px); grid-template-rows: repeat(2, 52px); gap: 7px;
+    }
+    .dir {
+      border: 1px solid rgba(255,255,255,0.25); border-radius: 14px; background: rgba(20,26,20,0.84);
+      color: #fff; font-size: 17px; font-weight: 700; display: flex; align-items: center; justify-content: center;
+    }
+    .dir:active, .dir.activo { transform: scale(0.95); background: var(--accent); color: #111; }
+    #up { grid-column: 2; grid-row: 1; } #left { grid-column: 1; grid-row: 2; }
+    #down { grid-column: 2; grid-row: 2; } #right { grid-column: 3; grid-row: 2; }
+    #estado-assets {
+      position: fixed; left: 10px; bottom: calc(env(safe-area-inset-bottom, 14px) + 14px); z-index: 10;
+      max-width: 56vw; background: rgba(20,26,20,0.84); border: 1px solid rgba(255,255,255,0.14);
+      border-radius: 12px; padding: 7px 10px; font-size: 10.5px; line-height: 1.32; color: var(--muted);
+    }
+    #diag-error {
+      display: none; position: fixed; left: 10px; right: 10px; bottom: 88px; z-index: 50;
+      background: rgba(135, 24, 24, 0.95); color: #fff; padding: 10px 12px;
+      border-radius: 12px; font-size: 12px; line-height: 1.35;
+    }
+    #modal, #overlay-nivel {
+      position: fixed; inset: 0; z-index: 30; background: rgba(12, 16, 13, 0.84);
+      display: none; align-items: center; justify-content: center; padding: 18px;
+    }
+    #modal.abierto, #overlay-nivel.abierto { display: flex; }
+    .card {
+      width: 100%; max-width: 540px; background: #18201a; border: 1px solid rgba(255,248,232,0.22);
+      border-radius: 18px; overflow: hidden; box-shadow: 0 20px 45px rgba(0,0,0,0.5);
+    }
+    .card img { width: 100%; aspect-ratio: 16/9; object-fit: cover; display: block; background: #2b2419; }
+    .card-body { padding: 14px 16px; }
+    .card-body h3 { margin: 0 0 6px; font-size: 16px; }
+    .card-body p { margin: 0 0 12px; font-size: 13px; color: var(--muted); line-height: 1.4; }
+  </style>
+</head>
+<body>
+  <canvas id="escena"></canvas>
+  <button id="btn-hud-toggle" type="button">Mostrar HUD</button>
+
+  <section id="hud">
+    <div class="hud-top">
+      <div class="titulo">ACG · PGAI Bosque Seco</div>
+      <div class="pill" id="lbl-nivel">Nivel 1/3</div>
+    </div>
+    <div class="stats">
+      <div class="stat" id="lbl-tiempo">90s</div>
+      <div class="stat" id="lbl-pts">0 pts</div>
+      <div class="stat" id="lbl-bolsas">Bolsas: 0/0</div>
+      <div class="stat" id="lbl-basurero">Basurero ACG 🗑️: 0</div>
+      <div class="stat" id="lbl-residuos">En bosque: 10</div>
+      <div class="stat" id="lbl-activo">Niño: Buscando</div>
+    </div>
+    <p class="mision">
+      ACG · Brigada PEA → Sendero Indio Desnudo → Bolsas → Basurero 🗑️ en La Casona.
+    </p>
+    <div class="acciones">
+      <button class="btn primario" id="btn-depositar">Vaciar en 🗑️ Casona ACG</button>
+      <button class="btn verde" id="btn-ruta">Ver ruta</button>
+      <button class="btn" id="btn-pea">Ver PEA</button>
+      <button class="btn" id="btn-hud">Ocultar</button>
+      <button class="btn" id="btn-reset">Reiniciar</button>
+    </div>
+  </section>
+
+  <div id="estado-assets">ACG · Cargando ambientes del bosque seco...</div>
+  <div id="diag-error"></div>
+
+  <div id="pad" aria-label="Controles de ruta">
+    <button class="dir" id="up" data-dir="up">▲</button>
+    <button class="dir" id="left" data-dir="left">◀</button>
+    <button class="dir" id="down" data-dir="down">▼</button>
+    <button class="dir" id="right" data-dir="right">▶</button>
+  </div>
+
+  <div id="modal" role="dialog" aria-modal="true">
+    <div class="card">
+      <img id="modal-img" alt="Ambiente interactivo ACG" />
+      <div class="card-body">
+        <h3 id="modal-titulo"></h3>
+        <p id="modal-desc"></p>
+        <button class="btn primario" id="btn-cerrar-modal">Continuar</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="overlay-nivel" role="dialog" aria-modal="true">
+    <div class="card">
+      <div class="card-body">
+        <h3 id="ov-titulo">ACG · Competencia Contrarreloj</h3>
+        <p id="ov-texto"></p>
+        <button class="btn primario" id="btn-siguiente-nivel">Siguiente nivel</button>
+      </div>
+    </div>
+  </div>
+
+  <script type="module">
+    const box = document.getElementById('diag-error');
+    const elEstado = document.getElementById('estado-assets');
+    const mostrarAviso = (msg) => {
+      if (!box) return;
+      box.style.display = 'block';
+      box.textContent = msg;
+    };
+
+    const ASSETS = {
+      pea: './56EE5D00-1CF6-45C7-8FDC-36C63D31D2EA.jpeg',
+      ninos: './B5B7A390-5F77-4726-B7F8-04961EF766D6.jpeg',
+      estacion: './CBCD7339-8EFA-444E-ADF6-3450714DDFA2.jpeg',
+      casona: './IMG_4461.jpeg',
+    };
+
+    const NIVELES = [
+      { nivel: 1, tiempo: 90, residuos: 10, capBolsa: 5, bonus: 150, nombre: 'ACG · Ronda Escolar' },
+      { nivel: 2, tiempo: 75, residuos: 16, capBolsa: 6, bonus: 250, nombre: 'ACG · Brigada Rápida' },
+      { nivel: 3, tiempo: 60, residuos: 22, capBolsa: 7, bonus: 400, nombre: 'ACG · Copa Bosque Seco' },
+    ];
+
+    const estadoMap = { pea: 'PEND', ninos: 'PEND', estacion: 'PEND', casona: 'PEND' };
+    const fotosCargadas = {};
+    function actualizarEstado(modo) {
+      const suf = modo ? ` · ${modo}` : '';
+      elEstado.textContent = `ACG · PEA ${estadoMap.pea} · Niños ${estadoMap.ninos} · Reciclaje ${estadoMap.estacion} · Casona ${estadoMap.casona}${suf}`;
+    }
+    for (const k of Object.keys(ASSETS)) {
+      const im = new Image();
+      im.onload = () => { fotosCargadas[k] = im; estadoMap[k] = 'OK'; actualizarEstado(); };
+      im.onerror = () => { estadoMap[k] = 'ERR'; actualizarEstado(); };
+      im.src = ASSETS[k];
+    }
+
+    const dir = { up: false, down: false, left: false, right: false };
+    function enlazarControles(onManualMove) {
+      for (const b of document.querySelectorAll('.dir')) {
+        const k = b.dataset.dir;
+        const set = (v) => (e) => {
+          e.preventDefault();
+          dir[k] = v;
+          b.classList.toggle('activo', v);
+          if (v && onManualMove) onManualMove(k);
+        };
+        b.addEventListener('pointerdown', set(true));
+        b.addEventListener('pointerup', set(false));
+        b.addEventListener('pointerleave', set(false));
+        b.addEventListener('pointercancel', set(false));
+      }
+      const mapKey = {
+        ArrowUp: 'up', KeyW: 'up',
+        ArrowDown: 'down', KeyS: 'down',
+        ArrowLeft: 'left', KeyA: 'left',
+        ArrowRight: 'right', KeyD: 'right',
+      };
+      window.addEventListener('keydown', (e) => {
+        const k = mapKey[e.code];
+        if (!k) return;
+        dir[k] = true;
+        document.querySelector(`.dir[data-dir="${k}"]`)?.classList.add('activo');
+        if (onManualMove) onManualMove(k);
+      });
+      window.addEventListener('keyup', (e) => {
+        const k = mapKey[e.code];
+        if (!k) return;
+        dir[k] = false;
+        document.querySelector(`.dir[data-dir="${k}"]`)?.classList.remove('activo');
+      });
+    }
+
+    function abrirModal(key, titulo, desc) {
+      document.getElementById('modal-img').src = ASSETS[key];
+      document.getElementById('modal-titulo').textContent = titulo;
+      document.getElementById('modal-desc').textContent = desc;
+      document.getElementById('modal').classList.add('abierto');
+    }
+
+    function iniciarFallbackCanvas() {
+      mostrarAviso('Modo respaldo ACG activo (CDN de Three.js bloqueado; controles interactivos habilitados).');
+      const canvas = document.getElementById('escena');
+      const ctx = canvas.getContext('2d');
+      const resize = () => {
+        const dpr = Math.min(window.devicePixelRatio || 1, 2);
+        canvas.width = window.innerWidth * dpr;
+        canvas.height = window.innerHeight * dpr;
+        ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      };
+      resize();
+      window.addEventListener('resize', resize);
+
+      const zonaCasona = { x: 0, z: -27.5 };
+      const arboles = Array.from({ length: 24 }, (_, i) => ({
+        x: (i % 2 === 0 ? -1 : 1) * (11.5 + (i % 5) * 3.2),
+        z: 22 - i * 2.1,
+        s: 0.45 + (i % 3) * 0.1,
+      }));
+
+      let idxNivel = 0, puntos = 0, totalBasurero = 0, ninoActivo = 0;
+      let tiempoRestante = NIVELES[0].tiempo, nivelCompletado = false, vistaRuta = false;
+      let camX = 0, camZ = 18, residuos = [], pausa = [0, 0];
+      const ninos = [
+        { id: 0, nombre: 'Niño', x: -2, z: 21, bolsa: 0, estado: 'Buscando', color: '#c9b997', orden: null },
+        { id: 1, nombre: 'Niña', x: 2, z: 19, bolsa: 0, estado: 'Buscando', color: '#395873', orden: null },
+      ];
+
+      function cargarNivel(i) {
+        idxNivel = i;
+        const cfg = NIVELES[idxNivel];
+        residuos = Array.from({ length: cfg.residuos }, (_, k) => ({
+          x: ((k % 5) - 2) * 1.4,
+          z: -22 + (k * 43) / Math.max(1, cfg.residuos - 1),
+          tipo: k % 2 === 0 ? 'botella' : 'bolsa',
+        }));
+        tiempoRestante = cfg.tiempo; nivelCompletado = false; vistaRuta = false;
+        camX = 0; camZ = 18;
+        ninos[0].x = -2; ninos[0].z = 21; ninos[0].bolsa = 0; ninos[0].orden = null;
+        ninos[1].x = 2; ninos[1].z = 19; ninos[1].bolsa = 0; ninos[1].orden = null;
+      }
+      cargarNivel(0);
+
+      enlazarControles((k) => {
+        vistaRuta = false;
+        const na = ninos[ninoActivo];
+        const step = 3.2;
+        const nx = Math.max(-4.2, Math.min(4.2, na.x + (k === 'left' ? -step : k === 'right' ? step : 0)));
+        const nz = Math.max(-27.5, Math.min(24, na.z + (k === 'up' ? -step : k === 'down' ? step : 0)));
+        na.orden = { x: nx, z: nz };
+        na.estado = 'Guiado';
+      });
+
+      const vaciar = () => {
+        ninos.forEach((n) => {
+          n.orden = { ...zonaCasona };
+          n.estado = 'Al basurero ACG 🗑️';
+          if (n.bolsa > 0) { totalBasurero += n.bolsa; puntos += n.bolsa * 35; n.bolsa = 0; }
+        });
+      };
+      document.getElementById('btn-depositar').addEventListener('click', vaciar);
+      document.getElementById('btn-ruta').addEventListener('click', () => { vistaRuta = !vistaRuta; });
+      document.getElementById('btn-pea').addEventListener('click', () => abrirModal('pea', 'ACG · Escuela / Aula PEA · Salida', 'Salida de la brigada ACG hacia Sendero Indio Desnudo.'));
+      document.getElementById('btn-cerrar-modal').addEventListener('click', () => document.getElementById('modal').classList.remove('abierto'));
+      document.getElementById('btn-hud').addEventListener('click', () => document.body.classList.add('hud-oculto'));
+      document.getElementById('btn-hud-toggle').addEventListener('click', () => document.body.classList.remove('hud-oculto'));
+      document.getElementById('btn-reset').addEventListener('click', () => { puntos = 0; totalBasurero = 0; cargarNivel(0); });
+      document.getElementById('overlay-nivel').querySelector('button').addEventListener('click', () => {
+        document.getElementById('overlay-nivel').classList.remove('abierto');
+        if (idxNivel < NIVELES.length - 1) cargarNivel(idxNivel + 1); else { puntos = 0; totalBasurero = 0; cargarNivel(0); }
+      });
+
+      const proj = (x, z) => {
+        const w = window.innerWidth, h = window.innerHeight;
+        const dz = vistaRuta ? (z + 4) * 0.42 : (z - camZ);
+        const scale = vistaRuta ? 11.5 : 320 / Math.max(12, 42 + dz);
+        return { x: w * 0.5 + (x - camX * 0.35) * scale * 1.45, y: h * (vistaRuta ? 0.56 : 0.68) + dz * scale * 0.45, s: scale };
+      };
+
+      const pantNinos = [{ x: 0, y: 0 }, { x: 0, y: 0 }];
+      canvas.addEventListener('pointerdown', (e) => {
+        const rect = canvas.getBoundingClientRect();
+        const px = e.clientX - rect.left, py = e.clientY - rect.top;
+        const hitIdx = pantNinos.findIndex((p) => Math.hypot(p.x - px, p.y - 16 - py) < 34);
+        if (hitIdx >= 0) {
+          ninoActivo = hitIdx;
+          const na = ninos[ninoActivo];
+          na.orden = (na.bolsa >= NIVELES[idxNivel].capBolsa || residuos.length === 0) ? { ...zonaCasona } : (residuos[0] ? { ...residuos[0] } : { ...zonaCasona });
+          na.estado = 'Orden activa';
+        }
+      });
+
+      let prev = performance.now();
+      function tick(now) {
+        const dt = Math.min((now - prev) / 1000, 0.05);
+        prev = now;
+        const cfg = NIVELES[idxNivel];
+        const modalAbierto = document.getElementById('modal').classList.contains('abierto');
+        const ovAbierto = document.getElementById('overlay-nivel').classList.contains('abierto');
+
+        if (!nivelCompletado && !modalAbierto && !ovAbierto) {
+          tiempoRestante -= dt;
+          if (dir.left) camX = Math.max(-5, camX - 9 * dt);
+          if (dir.right) camX = Math.min(5, camX + 9 * dt);
+          if (dir.up) camZ = Math.max(-24, camZ - 14 * dt);
+          if (dir.down) camZ = Math.min(22, camZ + 14 * dt);
+
+          ninos.forEach((n, idx) => {
+            if (pausa[idx] > 0) { pausa[idx] = Math.max(0, pausa[idx] - dt); return; }
+            const irBasurero = n.bolsa >= cfg.capBolsa || residuos.length === 0;
+            const obj = irBasurero ? zonaCasona : (n.orden || residuos[0] || zonaCasona);
+            const dx = obj.x - n.x, dz = obj.z - n.z, d = Math.hypot(dx, dz);
+            if (d > 1.2) {
+              n.x += (dx / d) * 4.7 * dt; n.z += (dz / d) * 4.7 * dt;
+              n.estado = irBasurero ? 'Al basurero 🗑️' : (n.orden ? 'Guiado' : 'Recogiendo');
+            } else {
+              n.orden = null;
+              if (irBasurero && n.bolsa > 0) {
+                totalBasurero += n.bolsa; puntos += n.bolsa * 35; n.bolsa = 0; pausa[idx] = 0.4; n.estado = 'Depositó en 🗑️';
+              } else if (!irBasurero && residuos.length) {
+                residuos.shift(); n.bolsa += 1; puntos += 15; pausa[idx] = 0.35; n.estado = 'Guardó en bolsa';
+              }
+            }
+          });
+          if (!dir.up && !dir.down && !dir.left && !dir.right) {
+            camZ += ((ninos[0].z + ninos[1].z) * 0.5 - camZ) * 0.04;
+            camX += ((ninos[0].x + ninos[1].x) * 0.5 - camX) * 0.03;
+          }
+
+          if (residuos.length === 0 && ninos.every((n) => n.bolsa === 0)) {
+            nivelCompletado = true;
+            puntos += cfg.bonus + Math.max(0, Math.round(tiempoRestante) * 5);
+            document.getElementById('ov-titulo').textContent = `ACG · Nivel ${cfg.nivel} completado`;
+            document.getElementById('ov-texto').textContent = `Depositado en basurero 🗑️ ACG (${totalBasurero} residuos). Total: ${puntos} pts.`;
+            document.getElementById('overlay-nivel').classList.add('abierto');
+          } else if (tiempoRestante <= 0) {
+            nivelCompletado = true;
+            document.getElementById('ov-titulo').textContent = 'ACG · Tiempo agotado';
+            document.getElementById('ov-texto').textContent = 'Intenta de nuevo para completar el depósito en La Casona.';
+            document.getElementById('overlay-nivel').classList.add('abierto');
+          }
+        }
+
+        const w = window.innerWidth, h = window.innerHeight;
+        ctx.fillStyle = '#cbb793'; ctx.fillRect(0, 0, w, h);
+        ctx.fillStyle = '#9c814f'; ctx.fillRect(0, h * 0.24, w, h * 0.76);
+
+        const pTop = proj(0, -34), pBot = proj(0, 26);
+        ctx.strokeStyle = '#c2a26c'; ctx.lineWidth = Math.max(24, pBot.s * 7.5);
+        ctx.beginPath(); ctx.moveTo(pTop.x, pTop.y); ctx.lineTo(pBot.x, pBot.y); ctx.stroke();
+
+        ctx.strokeStyle = '#6e5d4a'; ctx.lineWidth = 2.5;
+        arboles.forEach((a) => {
+          const p = proj(a.x, a.z);
+          const len = 26 * a.s;
+          ctx.beginPath();
+          ctx.moveTo(p.x, p.y); ctx.lineTo(p.x, p.y - len);
+          ctx.moveTo(p.x, p.y - len * 0.65); ctx.lineTo(p.x - len * 0.45, p.y - len * 1.05);
+          ctx.moveTo(p.x, p.y - len * 0.65); ctx.lineTo(p.x + len * 0.45, p.y - len * 1.05);
+          ctx.stroke();
+        });
+
+        const pb = proj(0, zonaCasona.z);
+        ctx.fillStyle = '#3b8a5a'; ctx.fillRect(pb.x - 24, pb.y - 26, 48, 28);
+        ctx.fillStyle = '#fff'; ctx.font = 'bold 11px system-ui'; ctx.textAlign = 'center';
+        ctx.fillText('🗑️ Casona ACG', pb.x, pb.y - 32);
+
+        residuos.forEach((r) => {
+          const pr = proj(r.x, r.z);
+          ctx.fillStyle = r.tipo === 'botella' ? '#76c5e8' : '#f2f0e8';
+          ctx.beginPath(); ctx.arc(pr.x, pr.y, 5, 0, Math.PI * 2); ctx.fill();
+        });
+
+        ninos.forEach((n, idx) => {
+          const pn = proj(n.x, n.z);
+          pantNinos[idx] = pn;
+          const bob = Math.sin(now * 0.012 + idx) * 3;
+          ctx.fillStyle = n.color; ctx.beginPath(); ctx.arc(pn.x, pn.y - 28 + bob, 10, 0, Math.PI * 2); ctx.fill();
+          ctx.fillStyle = '#f4f1e8'; ctx.fillRect(pn.x - 9, pn.y - 18 + bob, 18, 18);
+          const rBolsa = 5 + n.bolsa * 2.2;
+          ctx.fillStyle = '#fffdf7'; ctx.beginPath(); ctx.arc(pn.x + 14, pn.y - 6 + bob, rBolsa, 0, Math.PI * 2); ctx.fill();
+          if (idx === ninoActivo) {
+            ctx.strokeStyle = '#e08a2d'; ctx.lineWidth = 2.5;
+            ctx.beginPath(); ctx.ellipse(pn.x, pn.y + 2, 18, 6, 0, 0, Math.PI * 2); ctx.stroke();
+          }
+        });
+
+        document.getElementById('lbl-nivel').textContent = `Nivel ${cfg.nivel}/3 · ${cfg.nombre}`;
+        document.getElementById('lbl-tiempo').textContent = `${Math.max(0, Math.ceil(tiempoRestante))}s`;
+        document.getElementById('lbl-pts').textContent = `${puntos} pts`;
+        document.getElementById('lbl-bolsas').textContent = `Bolsas: ${ninos[0].bolsa + ninos[1].bolsa}/${cfg.capBolsa * 2}`;
+        document.getElementById('lbl-basurero').textContent = `Basurero ACG 🗑️: ${totalBasurero}`;
+        document.getElementById('lbl-residuos').textContent = `En bosque: ${residuos.length}`;
+        document.getElementById('lbl-activo').textContent = `${ninos[ninoActivo].nombre}: ${ninos[ninoActivo].estado}`;
+        actualizarEstado('Respaldo interactivo');
+        requestAnimationFrame(tick);
+      }
+      requestAnimationFrame(tick);
+    }
+
+    async function arrancar() {
+      let THREE = null;
+      for (const url of [
+        'https://cdn.jsdelivr.net/npm/three@0.169.0/build/three.module.js',
+        'https://esm.sh/three@0.169.0',
+      ]) {
+        try {
+          THREE = await import(url);
+          if (THREE && THREE.WebGLRenderer) break;
+        } catch (_) {}
+      }
+      if (!THREE || !THREE.WebGLRenderer) {
+        iniciarFallbackCanvas();
+        return;
+      }
+
+      const canvas = document.getElementById('escena');
+      const renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
+      renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+      renderer.setSize(window.innerWidth, window.innerHeight);
+      renderer.shadowMap.enabled = true;
+      renderer.toneMapping = THREE.ACESFilmicToneMapping;
+
+      const scene = new THREE.Scene();
+      scene.fog = new THREE.FogExp2(0xd8c398, 0.0072);
+      const camera = new THREE.PerspectiveCamera(58, window.innerWidth / window.innerHeight, 0.2, 340);
+      scene.add(new THREE.HemisphereLight(0xfff5dc, 0x765c36, 1.25));
+      const sun = new THREE.DirectionalLight(0xffebc2, 1.5);
+      sun.position.set(28, 36, 22); scene.add(sun);
+
+      const suelo = new THREE.Mesh(new THREE.PlaneGeometry(280, 280), new THREE.MeshStandardMaterial({ color: 0x9c814f, roughness: 0.96 }));
+      suelo.rotation.x = -Math.PI / 2; scene.add(suelo);
+
+      const sendero = new THREE.Mesh(new THREE.PlaneGeometry(9.2, 72), new THREE.MeshStandardMaterial({ color: 0xc2a26c, roughness: 0.94 }));
+      sendero.rotation.x = -Math.PI / 2; sendero.position.set(0, 0.03, -4); scene.add(sendero);
+
+      function crearArbolSecoPequeno(x, z, escala, tono) {
+        const arbol = new THREE.Group();
+        const mat = new THREE.MeshStandardMaterial({ color: tono, roughness: 0.95 });
+        const tronco = new THREE.Mesh(new THREE.CylinderGeometry(0.11 * escala, 0.22 * escala, 2.7 * escala, 7), mat);
+        tronco.position.y = 1.35 * escala; arbol.add(tronco);
+        [[-0.68, 0.45, 2.05], [0.72, -0.42, 2.18], [-0.48, 0.26, 2.65]].forEach(([rz, rx, ry]) => {
+          const rama = new THREE.Mesh(new THREE.CylinderGeometry(0.03 * escala, 0.08 * escala, 1.4 * escala, 6), mat);
+          rama.position.set(rx * escala, ry * escala, 0); rama.rotation.z = rz; arbol.add(rama);
+        });
+        arbol.position.set(x, 0, z); scene.add(arbol);
+      }
+      const tonosSecos = [0x74634f, 0x83725c, 0x645545];
+      for (let i = 0; i < 32; i++) {
+        const lado = i % 2 === 0 ? -1 : 1;
+        const z = 22 - i * 1.95;
+        let x = lado * (11.5 + (i % 5) * 3.1);
+        if (lado === 1 && z > -15 && z < -1) x += 9.5;
+        crearArbolSecoPequeno(x, z, 0.46 + (i % 3) * 0.1, tonosSecos[i % tonosSecos.length]);
+      }
+
+      const zonaCasona = new THREE.Vector3(0, 0, -27.5);
+      const basureros = new THREE.Group();
+      [0x2b7de9, 0x3b8a5a, 0xe0b02d, 0x3d4349].forEach((col, i) => {
+        const t = new THREE.Mesh(new THREE.CylinderGeometry(0.72, 0.62, 1.65, 16), new THREE.MeshStandardMaterial({ color: col }));
+        t.position.set((i - 1.5) * 1.9, 0.82, 0); basureros.add(t);
+      });
+      basureros.position.copy(zonaCasona); scene.add(basureros);
+
+      function crearNino3D(id, nombre, colorGorra, x, z) {
+        const g = new THREE.Group();
+        const torso = new THREE.Mesh(new THREE.BoxGeometry(0.86, 1.02, 0.48), new THREE.MeshStandardMaterial({ color: 0xf4f1e8 }));
+        torso.position.y = 1.35; torso.userData = { tipo: 'nino', id }; g.add(torso);
+        const cabeza = new THREE.Mesh(new THREE.SphereGeometry(0.42, 14, 14), new THREE.MeshStandardMaterial({ color: 0xd9a87e }));
+        cabeza.position.y = 2.25; cabeza.userData = { tipo: 'nino', id }; g.add(cabeza);
+        const gorra = new THREE.Mesh(new THREE.CylinderGeometry(0.42, 0.48, 0.2, 14), new THREE.MeshStandardMaterial({ color: colorGorra }));
+        gorra.position.y = 2.66; g.add(gorra);
+        const bolsaMesh = new THREE.Mesh(new THREE.DodecahedronGeometry(0.36, 0), new THREE.MeshStandardMaterial({ color: 0xf5f2e6 }));
+        bolsaMesh.position.set(0.68, 0.82, 0.25); g.add(bolsaMesh);
+        const anillo = new THREE.Mesh(new THREE.RingGeometry(0.95, 1.18, 24), new THREE.MeshBasicMaterial({ color: 0xe08a2d, side: THREE.DoubleSide }));
+        anillo.rotation.x = -Math.PI / 2; anillo.position.y = 0.05; g.add(anillo);
+        g.position.set(x, 0, z); scene.add(g);
+        return { id, nombre, group: g, bolsaMesh, anillo, estado: 'Buscando', bolsa: 0, pausa: 0, orden: null };
+      }
+
+      const ninos = [
+        crearNino3D(0, 'Niño', 0xc9b997, -2.0, 21),
+        crearNino3D(1, 'Niña', 0x395873, 2.0, 19),
+      ];
+      let ninoActivo = 0, idxNivel = 0, puntos = 0, totalBasurero = 0;
+      let tiempoRestante = NIVELES[0].tiempo, nivelCompletado = false, vistaRuta = false;
+      const camAnchor = new THREE.Vector3(0, 0, 22);
+      const residuos = [];
+
+      function cargarNivel(i) {
+        idxNivel = i; const cfg = NIVELES[idxNivel];
+        residuos.forEach((r) => scene.remove(r)); residuos.length = 0;
+        for (let k = 0; k < cfg.residuos; k++) {
+          const item = new THREE.Mesh(new THREE.DodecahedronGeometry(0.34, 0), new THREE.MeshStandardMaterial({ color: k % 2 === 0 ? 0x76c5e8 : 0xf2f0e8 }));
+          item.position.set((Math.random() - 0.5) * 6.4, 0.25, -24 + Math.random() * 44);
+          scene.add(item); residuos.push(item);
+        }
+        tiempoRestante = cfg.tiempo; nivelCompletado = false; vistaRuta = false;
+        camAnchor.set(0, 0, 22);
+        ninos[0].group.position.set(-2, 0, 21); ninos[1].group.position.set(2, 0, 19);
+        ninos.forEach((n) => { n.bolsa = 0; n.pausa = 0; n.orden = null; n.bolsaMesh.scale.setScalar(0.7); });
+      }
+      cargarNivel(0);
+
+      enlazarControles((k) => {
+        vistaRuta = false;
+        const na = ninos[ninoActivo];
+        const step = 3.2;
+        const nx = THREE.MathUtils.clamp(na.group.position.x + (k === 'left' ? -step : k === 'right' ? step : 0), -4.2, 4.2);
+        const nz = THREE.MathUtils.clamp(na.group.position.z + (k === 'up' ? -step : k === 'down' ? step : 0), -27.5, 24);
+        na.orden = new THREE.Vector3(nx, 0, nz);
+        na.estado = 'Guiado';
+      });
+
+      const raycaster = new THREE.Raycaster(), pointer = new THREE.Vector2();
+      canvas.addEventListener('pointerdown', (e) => {
+        const rect = canvas.getBoundingClientRect();
+        pointer.x = ((e.clientX - rect.left) / rect.width) * 2 - 1;
+        pointer.y = -((e.clientY - rect.top) / rect.height) * 2 + 1;
+        raycaster.setFromCamera(pointer, camera);
+        const hits = raycaster.intersectObjects(ninos.flatMap((n) => n.group.children), true);
+        const h = hits.find((item) => item.object.userData && item.object.userData.tipo === 'nino');
+        if (h) {
+          ninoActivo = h.object.userData.id;
+          const na = ninos[ninoActivo];
+          na.orden = (na.bolsa >= NIVELES[idxNivel].capBolsa || residuos.length === 0)
+            ? zonaCasona.clone()
+            : (residuos[0] ? residuos[0].position.clone() : zonaCasona.clone());
+          na.estado = 'Orden activa';
+        }
+      });
+
+      document.getElementById('btn-depositar').addEventListener('click', () => {
+        ninos.forEach((n) => {
+          n.orden = zonaCasona.clone();
+          n.estado = 'Al basurero ACG 🗑️';
+          if (n.bolsa > 0) { totalBasurero += n.bolsa; puntos += n.bolsa * 35; n.bolsa = 0; n.bolsaMesh.scale.setScalar(0.7); }
+        });
+      });
+      document.getElementById('btn-ruta').addEventListener('click', () => { vistaRuta = !vistaRuta; });
+      document.getElementById('btn-pea').addEventListener('click', () => abrirModal('pea', 'ACG · Escuela / Aula PEA · Salida', 'Salida de la brigada ACG hacia Sendero Indio Desnudo.'));
+      document.getElementById('btn-cerrar-modal').addEventListener('click', () => document.getElementById('modal').classList.remove('abierto'));
+      document.getElementById('btn-hud').addEventListener('click', () => document.body.classList.add('hud-oculto'));
+      document.getElementById('btn-hud-toggle').addEventListener('click', () => document.body.classList.remove('hud-oculto'));
+      document.getElementById('btn-reset').addEventListener('click', () => { puntos = 0; totalBasurero = 0; cargarNivel(0); });
+      document.getElementById('overlay-nivel').querySelector('button').addEventListener('click', () => {
+        document.getElementById('overlay-nivel').classList.remove('abierto');
+        if (idxNivel < NIVELES.length - 1) cargarNivel(idxNivel + 1); else { puntos = 0; totalBasurero = 0; cargarNivel(0); }
+      });
+
+      let prev = performance.now();
+      function loop(now) {
+        const dt = Math.min((now - prev) / 1000, 0.05); prev = now;
+        const cfg = NIVELES[idxNivel];
+        const modalAbierto = document.getElementById('modal').classList.contains('abierto');
+        const ovAbierto = document.getElementById('overlay-nivel').classList.contains('abierto');
+
+        if (!nivelCompletado && !modalAbierto && !ovAbierto) {
+          tiempoRestante -= dt;
+          let mx = 0, mz = 0;
+          if (dir.left) mx -= 1; if (dir.right) mx += 1;
+          if (dir.up) mz -= 1; if (dir.down) mz += 1;
+          if (mx || mz) {
+            vistaRuta = false;
+            camAnchor.x = THREE.MathUtils.clamp(camAnchor.x + mx * 12 * dt, -6, 6);
+            camAnchor.z = THREE.MathUtils.clamp(camAnchor.z + mz * 12 * dt, -28, 24);
+          }
+          ninos.forEach((n, idx) => {
+            if (n.pausa > 0) { n.pausa = Math.max(0, n.pausa - dt); return; }
+            const irBasurero = n.bolsa >= cfg.capBolsa || residuos.length === 0;
+            const obj = irBasurero ? zonaCasona : (n.orden || (residuos[0] ? residuos[0].position : zonaCasona));
+            const dx = obj.x - n.group.position.x, dz = obj.z - n.group.position.z, d = Math.hypot(dx, dz);
+            if (d > 1.1) {
+              n.group.position.x += (dx / d) * 4.5 * dt;
+              n.group.position.z += (dz / d) * 4.5 * dt;
+              n.group.rotation.y = Math.atan2(dx, dz);
+              n.group.position.y = Math.abs(Math.sin(now * 0.011 + idx)) * 0.14;
+              n.estado = irBasurero ? 'Al basurero 🗑️' : (n.orden ? 'Guiado' : 'Recogiendo');
+            } else {
+              n.orden = null;
+              n.group.position.y = 0;
+              if (irBasurero && n.bolsa > 0) {
+                totalBasurero += n.bolsa; puntos += n.bolsa * 35; n.bolsa = 0; n.bolsaMesh.scale.setScalar(0.7); n.pausa = 0.4; n.estado = 'Depositó en 🗑️';
+              } else if (!irBasurero && residuos.length > 0 && n.bolsa < cfg.capBolsa) {
+                const r = residuos.shift(); scene.remove(r);
+                n.bolsa += 1; puntos += 15; n.bolsaMesh.scale.setScalar(0.7 + n.bolsa * 0.22); n.pausa = 0.4; n.estado = 'Guardó en bolsa';
+              }
+            }
+            n.anillo.visible = idx === ninoActivo;
+          });
+          if (residuos.length === 0 && ninos.every((n) => n.bolsa === 0)) {
+            nivelCompletado = true;
+            puntos += cfg.bonus + Math.max(0, Math.round(tiempoRestante) * 5);
+            document.getElementById('ov-titulo').textContent = `ACG · Nivel ${cfg.nivel} completado`;
+            document.getElementById('ov-texto').textContent = `Depositado en basurero 🗑️ ACG (${totalBasurero} residuos). Total: ${puntos} pts.`;
+            document.getElementById('overlay-nivel').classList.add('abierto');
+          } else if (tiempoRestante <= 0) {
+            nivelCompletado = true;
+            document.getElementById('ov-titulo').textContent = 'ACG · Tiempo agotado';
+            document.getElementById('ov-texto').textContent = 'Intenta de nuevo para completar el depósito en La Casona.';
+            document.getElementById('overlay-nivel').classList.add('abierto');
+          }
+          document.getElementById('lbl-nivel').textContent = `Nivel ${cfg.nivel}/3 · ${cfg.nombre}`;
+          document.getElementById('lbl-tiempo').textContent = `${Math.max(0, Math.ceil(tiempoRestante))}s`;
+          document.getElementById('lbl-pts').textContent = `${puntos} pts`;
+          document.getElementById('lbl-bolsas').textContent = `Bolsas: ${ninos[0].bolsa + ninos[1].bolsa}/${cfg.capBolsa * 2}`;
+          document.getElementById('lbl-basurero').textContent = `Basurero ACG 🗑️: ${totalBasurero}`;
+          document.getElementById('lbl-residuos').textContent = `En bosque: ${residuos.length}`;
+          document.getElementById('lbl-activo').textContent = `${ninos[ninoActivo].nombre}: ${ninos[ninoActivo].estado}`;
+        }
+
+        if (vistaRuta) { camera.position.lerp(new THREE.Vector3(0, 26, 36), 0.08); camera.lookAt(0, 1.5, -8); }
+        else { camera.position.lerp(new THREE.Vector3(camAnchor.x * 0.35, 7.6, camAnchor.z + 13.5), 0.08); camera.lookAt(0, 2.4, camAnchor.z - 12); }
+        renderer.render(scene, camera);
+        requestAnimationFrame(loop);
+      }
+      actualizarEstado('WebGL 3D');
+      requestAnimationFrame(loop);
+      window.addEventListener('resize', () => {
+        camera.aspect = window.innerWidth / window.innerHeight;
+        camera.updateProjectionMatrix(); renderer.setSize(window.innerWidth, window.innerHeight);
+      });
+    }
+
+    arrancar();
+  </script>
+</body>
+</html>
