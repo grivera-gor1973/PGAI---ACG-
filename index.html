@@ -1,0 +1,695 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>ACG · PGAI Bosque Seco · PEA → Recolección 🗑️ → La Casona</title>
+  <style>
+    :root {
+      --bg: #cbb793;
+      --panel: rgba(20, 26, 20, 0.88);
+      --panel-border: rgba(255, 248, 232, 0.2);
+      --text: #f7f3e8;
+      --muted: #dcd4bf;
+      --accent: #e08a2d;
+      --accent-2: #4f8a5b;
+    }
+    * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+    html, body {
+      margin: 0; padding: 0; width: 100%; height: 100%; overflow: hidden;
+      background: var(--bg); font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      color: var(--text); touch-action: none;
+    }
+    #escena { position: fixed; inset: 0; width: 100%; height: 100%; display: block; }
+    #hud {
+      position: fixed; top: env(safe-area-inset-top, 10px); left: 10px; right: 10px; z-index: 10;
+      background: var(--panel); border: 1px solid var(--panel-border); border-radius: 16px;
+      padding: 10px 12px; backdrop-filter: blur(10px); box-shadow: 0 10px 28px rgba(0, 0, 0, 0.3);
+      transition: transform 0.2s ease, opacity 0.2s ease;
+    }
+    body.hud-oculto #hud { transform: translateY(-135%); opacity: 0; pointer-events: none; }
+    .hud-top { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 6px; }
+    .titulo { font-weight: 800; font-size: 14.5px; }
+    .pill { background: var(--accent); color: #191209; padding: 3px 10px; border-radius: 999px; font-size: 12px; font-weight: 800; }
+    .stats { display: flex; flex-wrap: wrap; gap: 5px; margin-bottom: 6px; font-size: 11.5px; }
+    .stat { background: rgba(255, 255, 255, 0.11); padding: 3px 8px; border-radius: 999px; color: var(--muted); }
+    .stat.urgente { background: rgba(217, 83, 79, 0.35); color: #fff; font-weight: 700; }
+    .mision { margin: 0 0 7px; font-size: 12px; line-height: 1.3; }
+    .acciones { display: flex; flex-wrap: wrap; gap: 6px; }
+    button.btn {
+      appearance: none; border: 0; border-radius: 10px; padding: 7px 10px;
+      font-size: 12px; font-weight: 700; color: #fff; background: #2f3a31; cursor: pointer;
+    }
+    button.btn.primario { background: var(--accent); color: #191209; }
+    button.btn.verde { background: var(--accent-2); }
+    #btn-hud-toggle {
+      position: fixed; top: calc(env(safe-area-inset-top, 10px) + 12px); right: 14px; z-index: 12;
+      border: 1px solid rgba(255,255,255,0.25); border-radius: 999px; padding: 6px 11px;
+      background: rgba(20,26,20,0.85); color: #fff; font-size: 11px; font-weight: 700; display: none;
+    }
+    body.hud-oculto #btn-hud-toggle { display: block; }
+    #pad {
+      position: fixed; right: 16px; bottom: calc(env(safe-area-inset-bottom, 14px) + 14px); z-index: 10;
+      display: grid; grid-template-columns: repeat(3, 52px); grid-template-rows: repeat(2, 52px); gap: 7px;
+    }
+    .dir {
+      border: 1px solid rgba(255,255,255,0.25); border-radius: 14px; background: rgba(20,26,20,0.84);
+      color: #fff; font-size: 17px; font-weight: 700; display: flex; align-items: center; justify-content: center;
+    }
+    .dir:active, .dir.activo { transform: scale(0.95); background: var(--accent); color: #111; }
+    #up { grid-column: 2; grid-row: 1; } #left { grid-column: 1; grid-row: 2; }
+    #down { grid-column: 2; grid-row: 2; } #right { grid-column: 3; grid-row: 2; }
+    #estado-assets {
+      position: fixed; left: 10px; bottom: calc(env(safe-area-inset-bottom, 14px) + 14px); z-index: 10;
+      max-width: 56vw; background: rgba(20,26,20,0.84); border: 1px solid rgba(255,255,255,0.14);
+      border-radius: 12px; padding: 7px 10px; font-size: 10.5px; line-height: 1.32; color: var(--muted);
+    }
+    #diag-error {
+      display: none; position: fixed; left: 10px; right: 10px; bottom: 88px; z-index: 50;
+      background: rgba(135, 24, 24, 0.95); color: #fff; padding: 10px 12px;
+      border-radius: 12px; font-size: 12px; line-height: 1.35;
+    }
+    #modal, #overlay-nivel {
+      position: fixed; inset: 0; z-index: 30; background: rgba(12, 16, 13, 0.84);
+      display: none; align-items: center; justify-content: center; padding: 18px;
+    }
+    #modal.abierto, #overlay-nivel.abierto { display: flex; }
+    .card {
+      width: 100%; max-width: 540px; background: #18201a; border: 1px solid rgba(255,248,232,0.22);
+      border-radius: 18px; overflow: hidden; box-shadow: 0 20px 45px rgba(0,0,0,0.5);
+    }
+    .card img { width: 100%; aspect-ratio: 16/9; object-fit: cover; display: block; background: #2b2419; }
+    .card-body { padding: 14px 16px; }
+    .card-body h3 { margin: 0 0 6px; font-size: 16px; }
+    .card-body p { margin: 0 0 12px; font-size: 13px; color: var(--muted); line-height: 1.4; }
+  </style>
+</head>
+<body>
+  <canvas id="escena"></canvas>
+  <button id="btn-hud-toggle" type="button">Mostrar HUD</button>
+
+  <section id="hud">
+    <div class="hud-top">
+      <div class="titulo">ACG · Bosque Seco · Recolección 🗑️</div>
+      <div class="pill" id="lbl-nivel">Nivel 1/3</div>
+    </div>
+    <div class="stats">
+      <div class="stat" id="lbl-tiempo">90s</div>
+      <div class="stat" id="lbl-pts">0 pts</div>
+      <div class="stat" id="lbl-bolsas">Bolsas: 0/0</div>
+      <div class="stat" id="lbl-basurero">Casona 🗑️: 0</div>
+      <div class="stat" id="lbl-residuos">Basura 🗑️: 10</div>
+      <div class="stat" id="lbl-activo">Niño: Buscando</div>
+    </div>
+    <p class="mision">
+      Orden ACG: 1) PEA → 2) Niños recogen basura 🗑️ en bolsas → 3) Depósito en 🗑️ La Casona.
+    </p>
+    <div class="acciones">
+      <button class="btn primario" id="btn-depositar">Llevar a 🗑️ Casona</button>
+      <button class="btn verde" id="btn-ruta">Ver ruta</button>
+      <button class="btn" id="btn-pea">Ver PEA</button>
+      <button class="btn" id="btn-hud">Ocultar</button>
+      <button class="btn" id="btn-reset">Reiniciar</button>
+    </div>
+  </section>
+
+  <div id="estado-assets">ACG · Cargando bosque seco...</div>
+  <div id="diag-error"></div>
+
+  <div id="pad" aria-label="Controles de ruta">
+    <button class="dir" id="up" data-dir="up">▲</button>
+    <button class="dir" id="left" data-dir="left">◀</button>
+    <button class="dir" id="down" data-dir="down">▼</button>
+    <button class="dir" id="right" data-dir="right">▶</button>
+  </div>
+
+  <div id="modal" role="dialog" aria-modal="true">
+    <div class="card">
+      <img id="modal-img" alt="Ambiente interactivo ACG" />
+      <div class="card-body">
+        <h3 id="modal-titulo"></h3>
+        <p id="modal-desc"></p>
+        <button class="btn primario" id="btn-cerrar-modal">Continuar</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="overlay-nivel" role="dialog" aria-modal="true">
+    <div class="card">
+      <div class="card-body">
+        <h3 id="ov-titulo">ACG · Competencia Contrarreloj</h3>
+        <p id="ov-texto"></p>
+        <button class="btn primario" id="btn-siguiente-nivel">Siguiente nivel</button>
+      </div>
+    </div>
+  </div>
+
+  <script type="module">
+    const CONFIG = {
+      assets: {
+        pea: './56EE5D00-1CF6-45C7-8FDC-36C63D31D2EA.jpeg',
+        ninos: './B5B7A390-5F77-4726-B7F8-04961EF766D6.jpeg',
+        estacion: './CBCD7339-8EFA-444E-ADF6-3450714DDFA2.jpeg',
+        casona: './IMG_4461.jpeg',
+      },
+      niveles: [
+        { nivel: 1, tiempo: 90, residuos: 10, capBolsa: 5, bonus: 150, nombre: 'ACG · Ronda Escolar' },
+        { nivel: 2, tiempo: 75, residuos: 16, capBolsa: 6, bonus: 250, nombre: 'ACG · Brigada Rápida' },
+        { nivel: 3, tiempo: 60, residuos: 22, capBolsa: 7, bonus: 400, nombre: 'ACG · Copa Bosque Seco' },
+      ],
+      ruta: {
+        peaZ: 26,
+        arcoZ: 6,
+        estacion: { x: 11.5, z: -8 },
+        casonaFotoZ: -34,
+        basurero: { x: 0, z: -27.5 },
+      },
+    };
+
+    const elDiag = document.getElementById('diag-error');
+    const elEstado = document.getElementById('estado-assets');
+    const estadoAssets = { pea: 'PEND', ninos: 'PEND', estacion: 'PEND', casona: 'PEND' };
+    const fotos = {};
+
+    function mostrarAviso(msg) {
+      elDiag.style.display = 'block';
+      elDiag.textContent = msg;
+    }
+
+    function pintarEstadoAssets(modo) {
+      const tag = modo ? ` · ${modo}` : '';
+      elEstado.textContent = `ACG · PEA ${estadoAssets.pea} · Niños ${estadoAssets.ninos} · Reciclaje ${estadoAssets.estacion} · Casona ${estadoAssets.casona}${tag}`;
+    }
+
+    function precargarAssets() {
+      for (const [key, src] of Object.entries(CONFIG.assets)) {
+        const img = new Image();
+        img.crossOrigin = 'anonymous';
+        img.onload = () => { fotos[key] = img; estadoAssets[key] = 'OK'; pintarEstadoAssets(); };
+        img.onerror = () => { estadoAssets[key] = 'ERR'; pintarEstadoAssets(); };
+        img.src = src;
+      }
+    }
+
+    function abrirModal(key, titulo, desc) {
+      document.getElementById('modal-img').src = CONFIG.assets[key];
+      document.getElementById('modal-titulo').textContent = titulo;
+      document.getElementById('modal-desc').textContent = desc;
+      document.getElementById('modal').classList.add('abierto');
+    }
+
+    const dir = { up: false, down: false, left: false, right: false };
+    function enlazarControles(onPaso) {
+      for (const btn of document.querySelectorAll('.dir')) {
+        const k = btn.dataset.dir;
+        const set = (v) => (e) => {
+          e.preventDefault();
+          dir[k] = v;
+          btn.classList.toggle('activo', v);
+          if (v && onPaso) onPaso(k);
+        };
+        btn.addEventListener('pointerdown', set(true));
+        btn.addEventListener('pointerup', set(false));
+        btn.addEventListener('pointerleave', set(false));
+        btn.addEventListener('pointercancel', set(false));
+      }
+      const teclas = {
+        ArrowUp: 'up', KeyW: 'up', ArrowDown: 'down', KeyS: 'down',
+        ArrowLeft: 'left', KeyA: 'left', ArrowRight: 'right', KeyD: 'right',
+      };
+      window.addEventListener('keydown', (e) => {
+        const k = teclas[e.code];
+        if (!k) return;
+        dir[k] = true;
+        document.querySelector(`.dir[data-dir="${k}"]`)?.classList.add('activo');
+        if (onPaso) onPaso(k);
+      });
+      window.addEventListener('keyup', (e) => {
+        const k = teclas[e.code];
+        if (!k) return;
+        dir[k] = false;
+        document.querySelector(`.dir[data-dir="${k}"]`)?.classList.remove('activo');
+      });
+    }
+
+    function crearEstadoJuego() {
+      return {
+        idxNivel: 0,
+        puntos: 0,
+        totalBasurero: 0,
+        ninoActivo: 0,
+        tiempo: CONFIG.niveles[0].tiempo,
+        completado: false,
+        vistaRuta: false,
+        introTimer: 2.2,
+        residuos: [],
+        ninos: [
+          { id: 0, nombre: 'Niño', x: -2.0, z: 21, bolsa: 0, pausa: 0, estado: 'Buscando 🗑️', orden: null, gorraHex: 0xc9b997, gorraCss: '#c9b997', cropX: 0.40 },
+          { id: 1, nombre: 'Niña', x: 2.0, z: 19, bolsa: 0, pausa: 0, estado: 'Buscando 🗑️', orden: null, gorraHex: 0x395873, gorraCss: '#395873', cropX: 0.64 },
+        ],
+      };
+    }
+
+    function sincronizarHud(st) {
+      const cfg = CONFIG.niveles[st.idxNivel];
+      const bolsas = st.ninos.reduce((acc, n) => acc + n.bolsa, 0);
+      const activo = st.ninos[st.ninoActivo];
+      document.getElementById('lbl-nivel').textContent = `Nivel ${cfg.nivel}/3 · ${cfg.nombre}`;
+      document.getElementById('lbl-tiempo').textContent = `${Math.max(0, Math.ceil(st.tiempo))}s`;
+      document.getElementById('lbl-tiempo').classList.toggle('urgente', st.tiempo <= 15);
+      document.getElementById('lbl-pts').textContent = `${st.puntos} pts`;
+      document.getElementById('lbl-bolsas').textContent = `Bolsas: ${bolsas}/${cfg.capBolsa * 2}`;
+      document.getElementById('lbl-basurero').textContent = `Casona 🗑️: ${st.totalBasurero}`;
+      document.getElementById('lbl-residuos').textContent = `Basura 🗑️: ${st.residuos.length}`;
+      document.getElementById('lbl-activo').textContent = `${activo.nombre}: ${activo.estado}`;
+    }
+
+    function enlazarHud(st, onResetNivel, onDepositar) {
+      document.getElementById('btn-depositar').addEventListener('click', onDepositar);
+      document.getElementById('btn-ruta').addEventListener('click', () => { st.vistaRuta = !st.vistaRuta; st.introTimer = 0; });
+      document.getElementById('btn-pea').addEventListener('click', () => {
+        st.introTimer = 2.0;
+        st.vistaRuta = false;
+        abrirModal('pea', 'ACG · Escuela / Aula PEA', 'Punto de salida en el bosque seco hacia La Casona.');
+      });
+      document.getElementById('btn-cerrar-modal').addEventListener('click', () => document.getElementById('modal').classList.remove('abierto'));
+      document.getElementById('btn-hud').addEventListener('click', () => document.body.classList.add('hud-oculto'));
+      document.getElementById('btn-hud-toggle').addEventListener('click', () => document.body.classList.remove('hud-oculto'));
+      document.getElementById('btn-reset').addEventListener('click', () => {
+        st.puntos = 0; st.totalBasurero = 0; onResetNivel(0);
+      });
+      document.getElementById('overlay-nivel').querySelector('button').addEventListener('click', () => {
+        document.getElementById('overlay-nivel').classList.remove('abierto');
+        if (st.idxNivel < CONFIG.niveles.length - 1) onResetNivel(st.idxNivel + 1);
+        else { st.puntos = 0; st.totalBasurero = 0; onResetNivel(0); }
+      });
+    }
+
+    function iniciarFallback(st) {
+      mostrarAviso('Modo respaldo ACG activo (CDN bloqueado; bosque seco y recolección 🗑️ activos).');
+      const canvas = document.getElementById('escena');
+      const ctx = canvas.getContext('2d');
+      const resize = () => {
+        const dpr = Math.min(window.devicePixelRatio || 1, 2);
+        canvas.width = window.innerWidth * dpr;
+        canvas.height = window.innerHeight * dpr;
+        ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      };
+      resize();
+      window.addEventListener('resize', resize);
+
+      const arboles = Array.from({ length: 24 }, (_, i) => ({
+        x: (i % 2 === 0 ? -1 : 1) * (11.5 + (i % 5) * 3.2),
+        z: 22 - i * 2.1,
+        s: 0.45 + (i % 3) * 0.1,
+      }));
+      let camX = 0, camZ = 18;
+      const pantNinos = [{ x: 0, y: 0 }, { x: 0, y: 0 }];
+
+      function cargarNivel(i) {
+        st.idxNivel = i;
+        const cfg = CONFIG.niveles[i];
+        st.residuos = Array.from({ length: cfg.residuos }, (_, k) => ({
+          x: ((k % 5) - 2) * 1.4,
+          z: -22 + (k * 43) / Math.max(1, cfg.residuos - 1),
+          tipo: k % 2 === 0 ? 'botella' : 'bolsa',
+        }));
+        st.tiempo = cfg.tiempo; st.completado = false; st.vistaRuta = false;
+        camX = 0; camZ = 18;
+        st.ninos[0].x = -2; st.ninos[0].z = 21; st.ninos[0].bolsa = 0; st.ninos[0].orden = null;
+        st.ninos[1].x = 2; st.ninos[1].z = 19; st.ninos[1].bolsa = 0; st.ninos[1].orden = null;
+        sincronizarHud(st);
+      }
+
+      enlazarControles((k) => {
+        st.vistaRuta = false;
+        const na = st.ninos[st.ninoActivo], step = 3.2;
+        na.orden = {
+          x: Math.max(-4.2, Math.min(4.2, na.x + (k === 'left' ? -step : k === 'right' ? step : 0))),
+          z: Math.max(-27.5, Math.min(24, na.z + (k === 'up' ? -step : k === 'down' ? step : 0))),
+        };
+        na.estado = 'Guiado';
+      });
+
+      enlazarHud(st, cargarNivel, () => {
+        st.ninos.forEach((n) => {
+          n.orden = { ...CONFIG.ruta.basurero };
+          n.estado = 'A 🗑️ Casona';
+          if (n.bolsa > 0) { st.totalBasurero += n.bolsa; st.puntos += n.bolsa * 35; n.bolsa = 0; }
+        });
+      });
+
+      canvas.addEventListener('pointerdown', (e) => {
+        const r = canvas.getBoundingClientRect();
+        const px = e.clientX - r.left, py = e.clientY - r.top;
+        const idx = pantNinos.findIndex((p) => Math.hypot(p.x - px, p.y - 16 - py) < 34);
+        if (idx >= 0) {
+          st.ninoActivo = idx;
+          const na = st.ninos[idx];
+          na.orden = (na.bolsa >= CONFIG.niveles[st.idxNivel].capBolsa || st.residuos.length === 0)
+            ? { ...CONFIG.ruta.basurero }
+            : (st.residuos[0] ? { ...st.residuos[0] } : { ...CONFIG.ruta.basurero });
+          na.estado = 'Orden activa';
+        }
+      });
+
+      const proj = (x, z) => {
+        const w = window.innerWidth, h = window.innerHeight;
+        const dz = st.vistaRuta ? (z + 4) * 0.42 : (z - camZ);
+        const scale = st.vistaRuta ? 11.5 : 320 / Math.max(12, 42 + dz);
+        return { x: w * 0.5 + (x - camX * 0.35) * scale * 1.45, y: h * (st.vistaRuta ? 0.56 : 0.68) + dz * scale * 0.45, s: scale };
+      };
+
+      cargarNivel(0);
+      let prev = performance.now();
+      function tick(now) {
+        const dt = Math.min((now - prev) / 1000, 0.05); prev = now;
+        const cfg = CONFIG.niveles[st.idxNivel];
+        const pausado = document.getElementById('modal').classList.contains('abierto') || document.getElementById('overlay-nivel').classList.contains('abierto');
+
+        if (!st.completado && !pausado) {
+          st.tiempo -= dt;
+          if (dir.left) camX = Math.max(-5, camX - 9 * dt);
+          if (dir.right) camX = Math.min(5, camX + 9 * dt);
+          if (dir.up) camZ = Math.max(-24, camZ - 14 * dt);
+          if (dir.down) camZ = Math.min(22, camZ + 14 * dt);
+
+          st.ninos.forEach((n, idx) => {
+            if (n.pausa > 0) { n.pausa = Math.max(0, n.pausa - dt); return; }
+            const irCasona = n.bolsa >= cfg.capBolsa || st.residuos.length === 0;
+            const obj = irCasona ? CONFIG.ruta.basurero : (n.orden || st.residuos[0] || CONFIG.ruta.basurero);
+            const dx = obj.x - n.x, dz = obj.z - n.z, d = Math.hypot(dx, dz);
+            if (d > 1.2) {
+              n.x += (dx / d) * 4.7 * dt; n.z += (dz / d) * 4.7 * dt;
+              n.estado = irCasona ? 'A 🗑️ Casona' : (n.orden ? 'Guiado' : 'Recogiendo 🗑️');
+            } else {
+              n.orden = null;
+              if (irCasona && n.bolsa > 0) {
+                st.totalBasurero += n.bolsa; st.puntos += n.bolsa * 35; n.bolsa = 0; n.pausa = 0.4; n.estado = 'Depositó 🗑️';
+              } else if (!irCasona && st.residuos.length) {
+                st.residuos.shift(); n.bolsa += 1; st.puntos += 15; n.pausa = 0.35; n.estado = 'En bolsa';
+              }
+            }
+            if (idx === 0) camZ += (n.z - camZ) * 0.02;
+          });
+
+          if (st.residuos.length === 0 && st.ninos.every((n) => n.bolsa === 0)) {
+            st.completado = true;
+            st.puntos += cfg.bonus + Math.max(0, Math.round(st.tiempo) * 5);
+            document.getElementById('ov-titulo').textContent = `ACG · Nivel ${cfg.nivel} completado`;
+            document.getElementById('ov-texto').textContent = `Basura depositada en 🗑️ La Casona (${st.totalBasurero}). Puntaje: ${st.puntos} pts.`;
+            document.getElementById('overlay-nivel').classList.add('abierto');
+          } else if (st.tiempo <= 0) {
+            st.completado = true;
+            document.getElementById('ov-titulo').textContent = 'ACG · Tiempo agotado';
+            document.getElementById('ov-texto').textContent = 'Intenta nuevamente para vaciar todo en 🗑️ La Casona.';
+            document.getElementById('overlay-nivel').classList.add('abierto');
+          }
+          sincronizarHud(st);
+        }
+
+        const w = window.innerWidth, h = window.innerHeight;
+        ctx.fillStyle = '#cbb793'; ctx.fillRect(0, 0, w, h);
+        ctx.fillStyle = '#9c814f'; ctx.fillRect(0, h * 0.24, w, h * 0.76);
+        const pTop = proj(0, -34), pBot = proj(0, 26);
+        ctx.strokeStyle = '#c2a26c'; ctx.lineWidth = Math.max(24, pBot.s * 7.5);
+        ctx.beginPath(); ctx.moveTo(pTop.x, pTop.y); ctx.lineTo(pBot.x, pBot.y); ctx.stroke();
+
+        ctx.strokeStyle = '#6e5d4a'; ctx.lineWidth = 2.5;
+        arboles.forEach((a) => {
+          const p = proj(a.x, a.z), len = 26 * a.s;
+          ctx.beginPath(); ctx.moveTo(p.x, p.y); ctx.lineTo(p.x, p.y - len);
+          ctx.moveTo(p.x, p.y - len * 0.65); ctx.lineTo(p.x - len * 0.45, p.y - len * 1.05);
+          ctx.moveTo(p.x, p.y - len * 0.65); ctx.lineTo(p.x + len * 0.45, p.y - len * 1.05); ctx.stroke();
+        });
+
+        const pPea = proj(0, CONFIG.ruta.peaZ), pCas = proj(0, CONFIG.ruta.basurero.z);
+        ctx.fillStyle = '#18201a'; ctx.font = 'bold 12px system-ui'; ctx.textAlign = 'center';
+        ctx.fillText('PEA ACG', pPea.x, pPea.y + 18);
+        ctx.fillStyle = '#3b8a5a'; ctx.fillRect(pCas.x - 24, pCas.y - 26, 48, 28);
+        ctx.fillStyle = '#fff'; ctx.fillText('🗑️ Casona', pCas.x, pCas.y - 32);
+
+        st.residuos.forEach((r) => {
+          const pr = proj(r.x, r.z);
+          ctx.fillStyle = r.tipo === 'botella' ? '#76c5e8' : '#f2f0e8';
+          ctx.beginPath(); ctx.arc(pr.x, pr.y, 5, 0, Math.PI * 2); ctx.fill();
+        });
+
+        st.ninos.forEach((n, idx) => {
+          const pn = proj(n.x, n.z); pantNinos[idx] = pn;
+          const bob = Math.sin(now * 0.012 + idx) * 3;
+          ctx.fillStyle = n.gorraCss; ctx.beginPath(); ctx.arc(pn.x, pn.y - 28 + bob, 10, 0, Math.PI * 2); ctx.fill();
+          ctx.fillStyle = '#f4f1e8'; ctx.fillRect(pn.x - 9, pn.y - 18 + bob, 18, 18);
+          ctx.fillStyle = '#fffdf7'; ctx.beginPath(); ctx.arc(pn.x + 14, pn.y - 6 + bob, 5 + n.bolsa * 2.2, 0, Math.PI * 2); ctx.fill();
+          if (idx === st.ninoActivo) {
+            ctx.strokeStyle = '#e08a2d'; ctx.lineWidth = 2.5;
+            ctx.beginPath(); ctx.ellipse(pn.x, pn.y + 2, 18, 6, 0, 0, Math.PI * 2); ctx.stroke();
+          }
+        });
+        pintarEstadoAssets('Respaldo');
+        requestAnimationFrame(tick);
+      }
+      requestAnimationFrame(tick);
+    }
+
+    async function iniciar3D(st) {
+      let THREE = null;
+      for (const url of [
+        'https://cdn.jsdelivr.net/npm/three@0.169.0/build/three.module.js',
+        'https://esm.sh/three@0.169.0',
+      ]) {
+        try { THREE = await import(url); if (THREE && THREE.WebGLRenderer) break; } catch (_) {}
+      }
+      if (!THREE || !THREE.WebGLRenderer) { iniciarFallback(st); return; }
+
+      const canvas = document.getElementById('escena');
+      const renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
+      renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+      renderer.setSize(window.innerWidth, window.innerHeight);
+      renderer.shadowMap.enabled = true;
+      renderer.toneMapping = THREE.ACESFilmicToneMapping;
+
+      const scene = new THREE.Scene();
+      scene.fog = new THREE.FogExp2(0xd8c398, 0.0072);
+      const camera = new THREE.PerspectiveCamera(58, window.innerWidth / window.innerHeight, 0.2, 340);
+      scene.add(new THREE.HemisphereLight(0xfff5dc, 0x765c36, 1.25));
+      const sun = new THREE.DirectionalLight(0xffebc2, 1.5);
+      sun.position.set(28, 36, 22); sun.castShadow = true; scene.add(sun);
+
+      const suelo = new THREE.Mesh(new THREE.PlaneGeometry(280, 280), new THREE.MeshStandardMaterial({ color: 0x9c814f, roughness: 0.96 }));
+      suelo.rotation.x = -Math.PI / 2; scene.add(suelo);
+
+      const sendero = new THREE.Mesh(new THREE.PlaneGeometry(9.2, 72), new THREE.MeshStandardMaterial({ color: 0xc2a26c, roughness: 0.94 }));
+      sendero.rotation.x = -Math.PI / 2; sendero.position.set(0, 0.03, -4); scene.add(sendero);
+
+      // 1. Bosque seco (árboles pequeños en bordes)
+      const tonos = [0x74634f, 0x83725c, 0x645545];
+      for (let i = 0; i < 32; i++) {
+        const lado = i % 2 === 0 ? -1 : 1, z = 22 - i * 1.95;
+        let x = lado * (11.5 + (i % 5) * 3.1);
+        if (lado === 1 && z > -15 && z < -1) x += 9.5;
+        const esc = 0.46 + (i % 3) * 0.1, mat = new THREE.MeshStandardMaterial({ color: tonos[i % tonos.length], roughness: 0.95 });
+        const arb = new THREE.Group();
+        const tr = new THREE.Mesh(new THREE.CylinderGeometry(0.11 * esc, 0.22 * esc, 2.7 * esc, 7), mat); tr.position.y = 1.35 * esc; arb.add(tr);
+        [[-0.68, 0.45, 2.05], [0.72, -0.42, 2.18], [-0.48, 0.26, 2.65]].forEach(([rz, rx, ry]) => {
+          const rm = new THREE.Mesh(new THREE.CylinderGeometry(0.03 * esc, 0.08 * esc, 1.4 * esc, 6), mat);
+          rm.position.set(rx * esc, ry * esc, 0); rm.rotation.z = rz; arb.add(rm);
+        });
+        arb.position.set(x, 0, z); scene.add(arb);
+      }
+
+      // 2. Ambientes ACG (PEA, Estación, La Casona)
+      const interactivos = [];
+      function crearFotoPlano({ key, titulo, desc, x, z, rotY, w, h, techo }) {
+        const g = new THREE.Group();
+        const c = document.createElement('canvas'); c.width = 1280; c.height = 720;
+        const ctx = c.getContext('2d'); ctx.fillStyle = '#3b3024'; ctx.fillRect(0, 0, 1280, 720);
+        const tex = new THREE.CanvasTexture(c);
+        if (THREE.SRGBColorSpace) tex.colorSpace = THREE.SRGBColorSpace;
+        const muro = new THREE.Mesh(new THREE.BoxGeometry(w + 0.8, h + 0.7, 0.6), new THREE.MeshStandardMaterial({ color: 0x5c4732, roughness: 0.88 }));
+        muro.position.set(0, h / 2 + 0.4, -0.35); g.add(muro);
+        const tc = new THREE.Mesh(new THREE.BoxGeometry(w + 1.5, 0.35, 3.2), new THREE.MeshStandardMaterial({ color: techo, roughness: 0.72 }));
+        tc.position.set(0, h + 0.9, 0.8); tc.rotation.x = 0.14; g.add(tc);
+        const pantalla = new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshBasicMaterial({ map: tex, side: THREE.DoubleSide }));
+        pantalla.position.set(0, h / 2 + 0.4, 0.02); pantalla.userData = { tipo: 'ambiente', key, titulo, desc };
+        g.add(pantalla); interactivos.push(pantalla);
+        g.position.set(x, 0, z); g.rotation.y = rotY; scene.add(g);
+        const im = new Image(); im.crossOrigin = 'anonymous';
+        im.onload = () => { ctx.drawImage(im, 0, 0, 1280, 720); tex.needsUpdate = true; estadoAssets[key] = 'OK'; pintarEstadoAssets('WebGL 3D'); };
+        im.onerror = () => { estadoAssets[key] = 'ERR'; pintarEstadoAssets('WebGL 3D'); };
+        im.src = CONFIG.assets[key];
+      }
+      crearFotoPlano({ key: 'pea', titulo: 'ACG · Escuela / Aula PEA', desc: 'Salida de la brigada ACG.', x: 0, z: CONFIG.ruta.peaZ, rotY: 0, w: 14.5, h: 6.8, techo: 0x8d9699 });
+      crearFotoPlano({ key: 'estacion', titulo: 'ACG · Estación de Reciclaje', desc: 'Apoyo en el bosque seco.', x: CONFIG.ruta.estacion.x, z: CONFIG.ruta.estacion.z, rotY: -0.65, w: 11.5, h: 6.0, techo: 0x476f57 });
+      crearFotoPlano({ key: 'casona', titulo: 'ACG · La Casona Santa Rosa', desc: 'Meta con basureros 🗑️.', x: 0, z: CONFIG.ruta.casonaFotoZ, rotY: 0, w: 16, h: 7.2, techo: 0x8f452d });
+
+      // 3. Basureros en La Casona
+      const zonaCasona = new THREE.Vector3(CONFIG.ruta.basurero.x, 0, CONFIG.ruta.basurero.z);
+      const basureros = new THREE.Group();
+      [0x2b7de9, 0x3b8a5a, 0xe0b02d, 0x3d4349].forEach((col, i) => {
+        const t = new THREE.Mesh(new THREE.CylinderGeometry(0.72, 0.62, 1.65, 16), new THREE.MeshStandardMaterial({ color: col }));
+        t.position.set((i - 1.5) * 1.9, 0.82, 0); basureros.add(t);
+      });
+      basureros.position.copy(zonaCasona); scene.add(basureros);
+
+      // 4. Brigada infantil 3D
+      const rigs = st.ninos.map((n) => {
+        const g = new THREE.Group();
+        const matP = new THREE.MeshStandardMaterial({ color: 0x2a3b4c, roughness: 0.85 });
+        const matC = new THREE.MeshStandardMaterial({ color: 0xf4f1e8, roughness: 0.8 });
+        const piernaIzq = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.85, 0.3), matP); piernaIzq.position.set(-0.2, 0.42, 0);
+        const piernaDer = piernaIzq.clone(); piernaDer.position.x = 0.2;
+        const torso = new THREE.Mesh(new THREE.BoxGeometry(0.86, 1.02, 0.48), matC); torso.position.y = 1.35; torso.userData = { tipo: 'nino', id: n.id };
+        const brazoIzq = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.74, 0.24), matC); brazoIzq.position.set(-0.56, 1.4, 0);
+        const brazoDer = brazoIzq.clone(); brazoDer.position.x = 0.56;
+        const fc = document.createElement('canvas'); fc.width = 256; fc.height = 256;
+        const fctx = fc.getContext('2d'); const ftex = new THREE.CanvasTexture(fc);
+        if (THREE.SRGBColorSpace) ftex.colorSpace = THREE.SRGBColorSpace;
+        const rostro = new THREE.Mesh(new THREE.CircleGeometry(0.46, 24), new THREE.MeshBasicMaterial({ map: ftex, side: THREE.DoubleSide }));
+        rostro.position.set(0, 2.24, 0.26); rostro.userData = { tipo: 'nino', id: n.id };
+        const gorra = new THREE.Mesh(new THREE.CylinderGeometry(0.42, 0.48, 0.2, 14), new THREE.MeshStandardMaterial({ color: n.gorraHex })); gorra.position.set(0, 2.66, 0.04);
+        const bolsa = new THREE.Mesh(new THREE.DodecahedronGeometry(0.36, 0), new THREE.MeshStandardMaterial({ color: 0xf5f2e6 })); bolsa.position.set(0.68, 0.82, 0.25);
+        const anillo = new THREE.Mesh(new THREE.RingGeometry(0.95, 1.18, 24), new THREE.MeshBasicMaterial({ color: 0xe08a2d, side: THREE.DoubleSide }));
+        anillo.rotation.x = -Math.PI / 2; anillo.position.y = 0.05;
+        g.add(piernaIzq, piernaDer, torso, brazoIzq, brazoDer, rostro, gorra, bolsa, anillo);
+        g.position.set(n.x, 0, n.z); scene.add(g);
+
+        const im = new Image(); im.crossOrigin = 'anonymous';
+        im.onload = () => {
+          const sw = im.width * 0.16, sh = im.height * 0.26;
+          const sx = Math.max(0, Math.min(im.width - sw, im.width * n.cropX - sw * 0.5));
+          fctx.save(); fctx.beginPath(); fctx.arc(128, 128, 122, 0, Math.PI * 2); fctx.clip();
+          fctx.drawImage(im, sx, im.height * 0.22, sw, sh, 0, 0, 256, 256); fctx.restore();
+          ftex.needsUpdate = true; estadoAssets.ninos = 'OK'; pintarEstadoAssets('WebGL 3D');
+        };
+        im.onerror = () => { estadoAssets.ninos = 'ERR'; pintarEstadoAssets('WebGL 3D'); };
+        im.src = CONFIG.assets.ninos;
+        return { g, piernaIzq, piernaDer, brazoIzq, brazoDer, bolsa, anillo };
+      });
+
+      const residuos3D = [];
+      const camAnchor = new THREE.Vector3(0, 0, 22);
+
+      function cargarNivel(i) {
+        st.idxNivel = i; const cfg = CONFIG.niveles[i];
+        residuos3D.forEach((r) => scene.remove(r)); residuos3D.length = 0; st.residuos.length = 0;
+        for (let k = 0; k < cfg.residuos; k++) {
+          const obj = { x: (Math.random() - 0.5) * 6.4, z: -24 + Math.random() * 44, tipo: k % 2 === 0 ? 'botella' : 'bolsa' };
+          st.residuos.push(obj);
+          const mesh = new THREE.Mesh(new THREE.DodecahedronGeometry(0.34, 0), new THREE.MeshStandardMaterial({ color: obj.tipo === 'botella' ? 0x76c5e8 : 0xf2f0e8 }));
+          mesh.position.set(obj.x, 0.25, obj.z); scene.add(mesh); residuos3D.push(mesh);
+        }
+        st.tiempo = cfg.tiempo; st.completado = false; st.vistaRuta = false; st.introTimer = 2.2;
+        camAnchor.set(0, 0, 22);
+        st.ninos[0].x = -2; st.ninos[0].z = 21; st.ninos[1].x = 2; st.ninos[1].z = 19;
+        st.ninos.forEach((n, idx) => { n.bolsa = 0; n.pausa = 0; n.orden = null; rigs[idx].g.position.set(n.x, 0, n.z); rigs[idx].bolsa.scale.setScalar(0.7); });
+        sincronizarHud(st);
+      }
+
+      enlazarControles((k) => {
+        st.vistaRuta = false; st.introTimer = 0;
+        const na = st.ninos[st.ninoActivo], step = 3.2;
+        na.orden = {
+          x: THREE.MathUtils.clamp(na.x + (k === 'left' ? -step : k === 'right' ? step : 0), -4.2, 4.2),
+          z: THREE.MathUtils.clamp(na.z + (k === 'up' ? -step : k === 'down' ? step : 0), -27.5, 24),
+        };
+        na.estado = 'Guiado';
+      });
+
+      enlazarHud(st, cargarNivel, () => {
+        st.ninos.forEach((n, idx) => {
+          n.orden = { x: zonaCasona.x, z: zonaCasona.z }; n.estado = 'A 🗑️ Casona';
+          if (n.bolsa > 0) { st.totalBasurero += n.bolsa; st.puntos += n.bolsa * 35; n.bolsa = 0; rigs[idx].bolsa.scale.setScalar(0.7); }
+        });
+      });
+
+      const ray = new THREE.Raycaster(), ptr = new THREE.Vector2();
+      canvas.addEventListener('pointerdown', (e) => {
+        const r = canvas.getBoundingClientRect();
+        ptr.x = ((e.clientX - r.left) / r.width) * 2 - 1; ptr.y = -((e.clientY - r.top) / r.height) * 2 + 1;
+        ray.setFromCamera(ptr, camera);
+        const hN = ray.intersectObjects(rigs.flatMap((rg) => rg.g.children), true).find((h) => h.object.userData && h.object.userData.tipo === 'nino');
+        if (hN) {
+          st.ninoActivo = hN.object.userData.id;
+          const na = st.ninos[st.ninoActivo];
+          na.orden = (na.bolsa >= CONFIG.niveles[st.idxNivel].capBolsa || st.residuos.length === 0) ? { x: zonaCasona.x, z: zonaCasona.z } : (st.residuos[0] ? { ...st.residuos[0] } : { x: zonaCasona.x, z: zonaCasona.z });
+          na.estado = 'Orden activa'; return;
+        }
+        const hA = ray.intersectObjects(interactivos);
+        if (hA.length) { const d = hA[0].object.userData; abrirModal(d.key, d.titulo, d.desc); }
+      });
+
+      cargarNivel(0);
+      pintarEstadoAssets('WebGL 3D');
+      let prev = performance.now();
+      function loop(now) {
+        const dt = Math.min((now - prev) / 1000, 0.05); prev = now;
+        const cfg = CONFIG.niveles[st.idxNivel];
+        const pausado = document.getElementById('modal').classList.contains('abierto') || document.getElementById('overlay-nivel').classList.contains('abierto');
+        if (st.introTimer > 0) st.introTimer = Math.max(0, st.introTimer - dt);
+
+        if (!st.completado && !pausado) {
+          st.tiempo -= dt;
+          let mx = 0, mz = 0;
+          if (dir.left) mx -= 1; if (dir.right) mx += 1; if (dir.up) mz -= 1; if (dir.down) mz += 1;
+          if (mx || mz) { st.vistaRuta = false; camAnchor.x = THREE.MathUtils.clamp(camAnchor.x + mx * 12 * dt, -6, 6); camAnchor.z = THREE.MathUtils.clamp(camAnchor.z + mz * 12 * dt, -28, 24); }
+
+          st.ninos.forEach((n, idx) => {
+            const rg = rigs[idx];
+            if (n.pausa > 0) { n.pausa = Math.max(0, n.pausa - dt); return; }
+            const irCasona = n.bolsa >= cfg.capBolsa || st.residuos.length === 0;
+            const obj = irCasona ? zonaCasona : (n.orden || st.residuos[0] || zonaCasona);
+            const dx = obj.x - n.x, dz = obj.z - n.z, d = Math.hypot(dx, dz);
+            if (d > 1.1) {
+              n.x += (dx / d) * 4.5 * dt; n.z += (dz / d) * 4.5 * dt;
+              rg.g.rotation.y = Math.atan2(dx, dz);
+              const c = Math.sin(now * 0.011 + idx * 1.6);
+              rg.piernaIzq.rotation.x = c * 0.65; rg.piernaDer.rotation.x = -c * 0.65;
+              rg.brazoIzq.rotation.x = -c * 0.55; rg.brazoDer.rotation.x = c * 0.55;
+              n.estado = irCasona ? 'A 🗑️ Casona' : (n.orden ? 'Guiado' : 'Recogiendo 🗑️');
+            } else {
+              n.orden = null;
+              if (irCasona && n.bolsa > 0) {
+                st.totalBasurero += n.bolsa; st.puntos += n.bolsa * 35; n.bolsa = 0; rg.bolsa.scale.setScalar(0.7); n.pausa = 0.4; n.estado = 'Depositó 🗑️';
+              } else if (!irCasona && st.residuos.length > 0 && n.bolsa < cfg.capBolsa) {
+                st.residuos.shift(); const m = residuos3D.shift(); if (m) scene.remove(m);
+                n.bolsa += 1; st.puntos += 15; rg.bolsa.scale.setScalar(0.7 + n.bolsa * 0.22); n.pausa = 0.4; n.estado = 'En bolsa';
+              }
+            }
+            rg.g.position.set(n.x, 0, n.z);
+            rg.anillo.visible = idx === st.ninoActivo;
+          });
+
+          if (st.residuos.length === 0 && st.ninos.every((n) => n.bolsa === 0)) {
+            st.completado = true; st.puntos += cfg.bonus + Math.max(0, Math.round(st.tiempo) * 5);
+            document.getElementById('ov-titulo').textContent = `ACG · Nivel ${cfg.nivel} completado`;
+            document.getElementById('ov-texto').textContent = `Basura depositada en 🗑️ La Casona (${st.totalBasurero}). Puntaje: ${st.puntos} pts.`;
+            document.getElementById('overlay-nivel').classList.add('abierto');
+          } else if (st.tiempo <= 0) {
+            st.completado = true;
+            document.getElementById('ov-titulo').textContent = 'ACG · Tiempo agotado';
+            document.getElementById('ov-texto').textContent = 'Intenta nuevamente para vaciar todo en 🗑️ La Casona.';
+            document.getElementById('overlay-nivel').classList.add('abierto');
+          }
+          sincronizarHud(st);
+        }
+
+        if (st.introTimer > 0) { camera.position.lerp(new THREE.Vector3(0, 8.2, 41), 0.12); camera.lookAt(0, 3.8, 22); }
+        else if (st.vistaRuta) { camera.position.lerp(new THREE.Vector3(0, 26, 36), 0.08); camera.lookAt(0, 1.5, -8); }
+        else { camera.position.lerp(new THREE.Vector3(camAnchor.x * 0.35, 7.6, camAnchor.z + 13.5), 0.08); camera.lookAt(0, 2.4, camAnchor.z - 12); }
+        renderer.render(scene, camera);
+        requestAnimationFrame(loop);
+      }
+      requestAnimationFrame(loop);
+      window.addEventListener('resize', () => {
+        camera.aspect = window.innerWidth / window.innerHeight;
+        camera.updateProjectionMatrix(); renderer.setSize(window.innerWidth, window.innerHeight);
+      });
+    }
+
+    precargarAssets();
+    const estado = crearEstadoJuego();
+    iniciar3D(estado);
+  </script>
+</body>
+</html>
